@@ -28,6 +28,12 @@ test.describe('dengan fixture Pelan Saja', () => {
     await expect(page.locator('.sheet h3')).toHaveText(['Verse 1', 'Chorus', 'Verse 2', 'Chorus', 'Bridge', 'Chorus']);
     await expect(page.locator('.strip-item .chordname')).toHaveText(['F', 'C', 'Cmaj7', 'G', 'Dm', 'Em', 'Am', 'Fm']);
 
+    // Ukur setelah animasi masuk/pop selesai (transform menggeser kotak sementara).
+    await page.evaluate(() =>
+      Promise.all(
+        document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished),
+      ),
+    );
     // Ukur di browser: tepi kiri tombol F = tepi kiri kata "pelan".
     const gap = await page.evaluate(() => {
       const row = document.querySelector('.sheet .row')!;
