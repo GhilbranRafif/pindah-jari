@@ -209,6 +209,58 @@ export const TEMPLATES: readonly Template[] = [
   { id: 'D-aug', family: 'D', suffix: 'aug', rootString: 2, shape: 'xx0332',
     open: { fingers: '---231' }, moved: { fingers: '--1342' } },
 
+  // ---- Perluasan (Tahap 11): 9, 11, 13, 6/9, alterasi ----
+  // madd9 yang bisa digeser (bentuk Em(add9) 022002).
+  { id: 'E-madd9-b', family: 'E', suffix: 'madd9', rootString: 0, shape: '022002',
+    open: { fingers: '-23--1' }, moved: { fingers: '134112', barre: [1, 0, 0, 4] } },
+  // maj9: x1021x = Bbmaj9 (kuint dihilangkan, boleh karena ada septim).
+  { id: 'A-maj9', family: 'A', suffix: 'maj9', rootString: 1, shape: 'x1021x',
+    open: { fingers: '-2-31-' }, moved: { fingers: '-2143-' } },
+  { id: 'C-maj9', family: 'C', suffix: 'maj9', rootString: 1, shape: 'x30000',
+    open: { fingers: '-3----' } },
+  // m9: x20222 = Bm9; 020002 = Em9.
+  { id: 'A-m9', family: 'A', suffix: 'm9', rootString: 1, shape: 'x20222',
+    open: { fingers: '-1-234' }, moved: { fingers: '-21333', barre: [3, 2, 3, 5] } },
+  { id: 'E-m9', family: 'E', suffix: 'm9', rootString: 0, shape: '020002',
+    open: { fingers: '-2---3' }, moved: { fingers: '131114', barre: [1, 0, 0, 4] } },
+  // add11: 002100 = Eadd11; x00220 = Aadd11; x32011 = Cadd11.
+  { id: 'E-add11', family: 'E', suffix: 'add11', rootString: 0, shape: '002100',
+    open: { fingers: '--21--' }, moved: { fingers: '113211', barre: [1, 0, 0, 5] } },
+  { id: 'A-add11', family: 'A', suffix: 'add11', rootString: 1, shape: 'x00220',
+    open: { fingers: '---12-' }, moved: { fingers: '-11341', barre: [1, 0, 1, 5] } },
+  { id: 'C-add11', family: 'C', suffix: 'add11', rootString: 1, shape: 'x32011',
+    open: { fingers: '-32-11', barre: [1, 1, 4, 5] } },
+  // 7sus2: x02000 = A7sus2.
+  { id: 'A-7sus2', family: 'A', suffix: '7sus2', rootString: 1, shape: 'x02000',
+    open: { fingers: '--1---' }, moved: { fingers: '-13111', barre: [1, 0, 1, 5] } },
+  // 69: x10011 = Bb6/9; m69: x20122 = Bm6/9.
+  { id: 'A-69', family: 'A', suffix: '69', rootString: 1, shape: 'x10011',
+    open: { fingers: '-1--23' }, moved: { fingers: '-21134', barre: [1, 0, 2, 3] } },
+  { id: 'A-m69', family: 'A', suffix: 'm69', rootString: 1, shape: 'x20122',
+    open: { fingers: '-2-134' }, moved: { fingers: '-31244', barre: [4, 2, 4, 5] } },
+  // Dominan teralterasi (kuint boleh hilang karena ada septim).
+  { id: 'A-7#9', family: 'A', suffix: '7#9', rootString: 1, shape: 'x1012x',
+    open: { fingers: '-1-23-' }, moved: { fingers: '-2134-' } },
+  { id: 'A-7b9', family: 'A', suffix: '7b9', rootString: 1, shape: 'x1010x',
+    open: { fingers: '-1-2--' }, moved: { fingers: '-2131-', barre: [1, 0, 2, 4] } },
+  { id: 'A-7#5', family: 'A', suffix: '7#5', rootString: 1, shape: 'x1x132',
+    open: { fingers: '-1-243' }, moved: { fingers: '-1-243' } },
+  { id: 'E-7#5', family: 'E', suffix: '7#5', rootString: 0, shape: '0x0110',
+    open: { fingers: '---12-' } },
+  { id: 'A-7b5', family: 'A', suffix: '7b5', rootString: 1, shape: 'x1213x',
+    open: { fingers: '-1324-' }, moved: { fingers: '-1324-' } },
+  // 11 (tanpa terts, seperti kata tonal): x1111x = Bb11. m11: x20220 = Bm11.
+  { id: 'A-11', family: 'A', suffix: '11', rootString: 1, shape: 'x1111x',
+    open: { fingers: '-1111-', barre: [1, 1, 1, 4] }, moved: { fingers: '-1111-', barre: [1, 1, 1, 4] } },
+  { id: 'A-m11', family: 'A', suffix: 'm11', rootString: 1, shape: 'x20220',
+    open: { fingers: '-1-23-' }, moved: { fingers: '-21341', barre: [1, 0, 2, 5] } },
+  // 13: x10113 = Bb13 (kuint dihilangkan).
+  { id: 'A-13', family: 'A', suffix: '13', rootString: 1, shape: 'x10113',
+    open: { fingers: '-2-134' }, moved: { fingers: '-21334', barre: [3, 1, 3, 4] } },
+  // maj7#11: x32002 = Cmaj7#11 (hanya open).
+  { id: 'C-maj7#11', family: 'C', suffix: 'maj7#11', rootString: 1, shape: 'x32002',
+    open: { fingers: '-32--1' } },
+
   // ---- Power chord ----
   { id: 'E-5', family: 'E', suffix: '5', rootString: 0, shape: '022xxx',
     open: { fingers: '-12---' }, moved: { fingers: '134---' } },

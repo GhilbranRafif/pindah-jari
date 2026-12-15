@@ -1,4 +1,5 @@
 import { mod12, pcName, STANDARD_TUNING } from '../music/pitch';
+import { derivedBassName } from './slash';
 import { TEMPLATES } from './templates';
 import type { Voicing } from './types';
 
@@ -14,7 +15,8 @@ export function shapeName(v: Voicing): string {
   const fret = v.frets[t.rootString];
   if (fret === null || fret === undefined) return v.chord;
   const root = mod12(STANDARD_TUNING[t.rootString]! + fret);
-  const bass = t.bassInterval === undefined ? '' : `/${pcName(root + t.bassInterval)}`;
+  const derived = derivedBassName(v);
+  const bass = derived ? `/${derived}` : t.bassInterval === undefined ? '' : `/${pcName(root + t.bassInterval)}`;
   return `${pcName(root)}${t.suffix}${bass}`;
 }
 

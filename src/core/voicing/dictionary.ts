@@ -3,6 +3,7 @@ import { formatFrets } from '../music/pitch';
 import { instancesOf } from './generate';
 import { TEMPLATES, type Template } from './templates';
 import type { Voicing } from './types';
+import { deriveSlashVoicings } from './slash';
 import { validateShape } from './validate';
 
 export interface RejectedVoicing {
@@ -87,14 +88,35 @@ export interface Lookup {
   voicings: readonly Voicing[];
 }
 
+const slashCache = new Map<string, readonly Voicing[]>();
+
+/** Bentuk turunan untuk slash chord (bass bukan root), dari bentuk chord dasarnya. */
+function slashVoicings(spec: ChordSpec, capo: number): readonly Voicing[] {
+  if (spec.bass === spec.tonic) return [];
+  const key = `${capo}|${spec.signature}`;
+  let list = slashCache.get(key);
+  if (!list) {
+    const baseSpec = parseChord(spec.name.slice(0, spec.name.lastIndexOf('/')));
+    const base = baseSpec ? (getDictionary(capo).bySignature.get(baseSpec.signature) ?? []) : [];
+    list = deriveSlashVoicings(base, spec, capo);
+    slashCache.set(key, list);
+  }
+  return list;
+}
+
 /**
  * Bentuk terverifikasi untuk chord yang ditulis, dimainkan dengan capo.
+ * Slash chord: bentuk template ditambah turunan dari chord dasarnya.
  * Setiap hasil divalidasi ulang terhadap ejaan chord yang diminta.
  */
 export function lookupChord(name: string, capo = 0): Lookup {
   const spec = parseChord(name);
   if (!spec) return { spec: null, voicings: [] };
-  const found = getDictionary(capo).bySignature.get(spec.signature) ?? [];
-  const voicings = found.filter((v) => validateShape(v, spec, capo).length === 0);
+  const fromTemplates = getDictionary(capo).bySignature.get(spec.signature) ?? [];
+  const have = new Set(fromTemplates.map((v) => formatFrets(v.frets)));
+  const derived = slashVoicings(spec, capo).filter((v) => !have.has(formatFrets(v.frets)));
+  const voicings = [...fromTemplates, ...derived]
+    .filter((v) => validateShape(v, spec, capo).length === 0)
+    .sort((a, b) => a.handPos - b.handPos || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return { spec, voicings };
 }

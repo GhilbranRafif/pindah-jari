@@ -30,4 +30,6 @@ export interface Voicing extends Shape {
   position: number;
   /** Fret tertekan terendah; 0 bila semua senar lepas. */
   handPos: number;
+  /** Slash chord turunan (slash.ts): senar yang diberi nada bass. */
+  bassString?: number;
 }

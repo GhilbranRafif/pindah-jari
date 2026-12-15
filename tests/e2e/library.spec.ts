@@ -131,3 +131,12 @@ test('migrasi database versi 2: lagu lama tetap ada di pustaka', async ({ page }
   await page.getByRole('button', { name: /Pustaka/ }).click();
   await expect(page.getByRole('region', { name: 'Artis Lama' }).locator('.lib-title')).toHaveText(['Lagu Lama Dua', 'Lagu Lama Satu']);
 });
+
+test('slash chord dan chord perluasan punya bentuk terverifikasi', async ({ page }) => {
+  await page.goto('/');
+  await pasteSong(page, 'Lagu Slash', 'Uji', 'Bbm/F  F/Db  F/Eb  G7/B\nkata kata kata\nFmaj9  Am9  Cadd11  E7#9\nkata lagi');
+  await expect(page.locator('.strip-item .chordname')).toHaveText(['Bbm/F', 'F/Db', 'F/Eb', 'G7/B', 'Fmaj9', 'Am9', 'Cadd11', 'E7#9']);
+  await expect(page.locator('.strip-missing')).toHaveCount(0);
+  await settle(page);
+  await page.screenshot({ path: `${SHOTS}/tahap11-slash.png` });
+});
