@@ -7,8 +7,11 @@ import { ImportArea } from './components/ImportArea';
 import { PlanControls, ShapeStrip } from './components/PlanControls';
 import { SongSheet } from './components/SongSheet';
 import { DictionaryInspector } from './DictionaryInspector';
+import { PracticeView } from './practice/PracticeView';
 
-function Workspace({ stored, onOptions }: { stored: StoredSong; onOptions: (o: PlanOptions) => void }) {
+type View = 'lagu' | 'latihan';
+
+function Workspace({ stored, view, onOptions }: { stored: StoredSong; view: View; onOptions: (o: PlanOptions) => void }) {
   const { song, options } = stored;
   const seq = useMemo(() => chordSequence(song), [song]);
   const occurrences = useMemo(() => chordOccurrences(song), [song]);
@@ -24,6 +27,7 @@ function Workspace({ stored, onOptions }: { stored: StoredSong; onOptions: (o: P
   useEffect(() => setActive(0), [stored.id]);
 
   useEffect(() => {
+    if (view !== 'lagu') return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (el.closest('input, textarea, select, dialog')) return;
@@ -34,7 +38,9 @@ function Workspace({ stored, onOptions }: { stored: StoredSong; onOptions: (o: P
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [occurrences.length]);
+  }, [occurrences.length, view]);
+
+  if (view === 'latihan') return <PracticeView songId={stored.id} song={song} plan={plan} order={order} />;
 
   return (
     <div className="workspace">
@@ -70,6 +76,7 @@ export function App() {
   const [hash, setHash] = useState(location.hash);
   const [library, setLibrary] = useState<StoredSong[] | null>(null);
   const [currentId, setCurrentId] = useState<string | null>(null);
+  const [view, setView] = useState<View>('lagu');
 
   useEffect(() => {
     const on = () => setHash(location.hash);
@@ -104,6 +111,7 @@ export function App() {
     };
     update(s);
     setCurrentId(s.id);
+    setView('lagu');
   };
 
   const open = (id: string) => {
@@ -142,6 +150,15 @@ export function App() {
                 ))}
               </select>
             </label>
+            {current && (
+              <nav className="views" aria-label="Tampilan">
+                {(['lagu', 'latihan'] as View[]).map((v) => (
+                  <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>
+                    {v === 'lagu' ? 'Lagu' : 'Latihan'}
+                  </button>
+                ))}
+              </nav>
+            )}
             <ImportArea variant="compact" onImported={onImported} />
             {current && (
               <button className="ghost-btn quiet-btn" onClick={() => void remove(current)}>
@@ -152,7 +169,7 @@ export function App() {
         )}
       </header>
       {library === null ? null : current ? (
-        <Workspace key={current.id} stored={current} onOptions={(options) => update({ ...current, options })} />
+        <Workspace key={current.id} stored={current} view={view} onOptions={(options) => update({ ...current, options })} />
       ) : (
         <main className="empty">
           <ImportArea variant="hero" onImported={onImported} />
