@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_OPTIONS, planSong, suggestCapos, type PlanOptions } from '../core/optimizer/plan';
-import { chordOccurrences, chordSequence, uniqueChords, type Song } from '../core/parser';
+import { chordOccurrences, chordSequence, uniqueChords, withSourceCapo, type Song } from '../core/parser';
 import { normalizePlay, type PlaySettings } from '../core/play/timeline';
-import { deleteSong, listSongs, newId, saveSong, type SongSource, type StoredSong } from '../storage/db';
+import { deleteSong, getSong, listSongMeta, newId, saveSong, songMeta, type SongMeta, type SongSource, type StoredSong } from '../storage/db';
+import { LibraryView } from './library/LibraryView';
+import { QuickSwitcher } from './library/QuickSwitcher';
 import { useUgReceiver } from './useUgReceiver';
 import { ChordPanel } from './components/ChordPanel';
 import { ImportArea } from './components/ImportArea';
@@ -13,9 +15,10 @@ import { Icon } from './components/Icon';
 import { PlayView } from './play/PlayView';
 import { PracticeView } from './practice/PracticeView';
 
-type View = 'lagu' | 'main' | 'latihan';
+type SongView = 'lagu' | 'main' | 'latihan';
+type View = SongView | 'pustaka';
 
-const VIEW_LABEL: Record<View, string> = { lagu: 'Lagu', main: 'Main', latihan: 'Latihan' };
+const VIEW_LABEL: Record<SongView, string> = { lagu: 'Lagu', main: 'Main', latihan: 'Latihan' };
 
 /** Ganti tampilan dengan transisi bila browser mendukung View Transitions. */
 function withTransition(fn: () => void) {
@@ -26,13 +29,23 @@ function withTransition(fn: () => void) {
 
 interface WorkspaceProps {
   stored: StoredSong;
-  view: View;
+  view: SongView;
   onOptions: (o: PlanOptions) => void;
   onPlay: (p: PlaySettings) => void;
   onView: (v: View) => void;
+  onSourceCapo: (capo: number) => void;
 }
 
-function Workspace({ stored, view, onOptions, onPlay, onView }: WorkspaceProps) {
+/** Capo yang bisa dipilih untuk dimainkan (sama dengan rentang saran capo). */
+const MAX_PLAY_CAPO = 7;
+
+/** Opsi awal lagu: capo mengikuti lembar asli agar bentuknya sama dengan di lembar. */
+function initialOptions(song: Song): PlanOptions {
+  const c = song.sourceCapo ?? 0;
+  return { ...DEFAULT_OPTIONS, capo: c <= MAX_PLAY_CAPO ? c : 0 };
+}
+
+function Workspace({ stored, view, onOptions, onPlay, onView, onSourceCapo }: WorkspaceProps) {
   const { song, options } = stored;
   const seq = useMemo(() => chordSequence(song), [song]);
   const occurrences = useMemo(() => chordOccurrences(song), [song]);
@@ -70,6 +83,17 @@ function Workspace({ stored, view, onOptions, onPlay, onView }: WorkspaceProps) 
         <header className="song-head">
           <h1>{song.title || 'Tanpa judul'}</h1>
           {song.artist && <p className="artist">{song.artist}</p>}
+          <label className="source-capo" title="Chord di lembar asli ditulis sebagai bentuk relatif capo ini">
+            Lembar asli
+            <select value={song.sourceCapo ?? 0} onChange={(e) => onSourceCapo(Number(e.target.value))}>
+              <option value={0}>tanpa capo</option>
+              {Array.from({ length: 11 }, (_, i) => (
+                <option key={i + 1} value={i + 1}>
+                  capo {i + 1}
+                </option>
+              ))}
+            </select>
+          </label>
           <button className="primary cta" onClick={() => onView('main')}>
             <Icon name="play" size={18} />
             Main lagu ini
@@ -100,9 +124,12 @@ function Workspace({ stored, view, onOptions, onPlay, onView }: WorkspaceProps) 
 
 export function App() {
   const [hash, setHash] = useState(location.hash);
-  const [library, setLibrary] = useState<StoredSong[] | null>(null);
-  const [currentId, setCurrentId] = useState<string | null>(null);
+  /** Data ringkas semua lagu (tanpa lirik), terakhir dibuka lebih dulu. */
+  const [library, setLibrary] = useState<SongMeta[] | null>(null);
+  /** Hanya lagu yang sedang dibuka yang dimuat utuh. */
+  const [current, setCurrent] = useState<StoredSong | null>(null);
   const [view, setView] = useState<View>('lagu');
+  const [switcher, setSwitcher] = useState(false);
 
   useEffect(() => {
     const on = () => setHash(location.hash);
@@ -111,33 +138,36 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void listSongs().then((songs) => {
-      setLibrary(songs);
-      setCurrentId(songs[0]?.id ?? null);
+    void listSongMeta().then(async (metas) => {
+      const first = metas[0] ? await getSong(metas[0].id) : undefined;
+      setCurrent(first ?? null);
+      setLibrary(metas);
     });
   }, []);
 
-  const current = library?.find((s) => s.id === currentId) ?? null;
+  // Ctrl+K (atau Cmd+K): pindah lagu cepat dari mana saja.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSwitcher((s) => !s);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const go = (v: View) => withTransition(() => setView(v));
 
   const update = useCallback((s: StoredSong) => {
-    setLibrary((lib) => [s, ...(lib ?? []).filter((x) => x.id !== s.id)]);
+    setCurrent(s);
+    setLibrary((lib) => [songMeta(s), ...(lib ?? []).filter((x) => x.id !== s.id)]);
     void saveSong(s);
   }, []);
 
   const onImported = (song: Song, source: SongSource, fileName?: string) => {
     const now = Date.now();
-    const s: StoredSong = {
-      id: newId(),
-      song,
-      source,
-      fileName,
-      importedAt: now,
-      openedAt: now,
-      options: DEFAULT_OPTIONS,
-    };
-    update(s);
-    setCurrentId(s.id);
+    update({ id: newId(), song, source, fileName, importedAt: now, openedAt: now, options: initialOptions(song) });
     setView('lagu');
   };
 
@@ -152,11 +182,14 @@ export function App() {
     clearHash,
   );
 
-  const open = (id: string) => {
-    const s = library?.find((x) => x.id === id);
-    if (!s) return;
-    update({ ...s, openedAt: Date.now() });
-    setCurrentId(id);
+  const open = async (id: string) => {
+    setSwitcher(false);
+    if (current?.id !== id) {
+      const s = await getSong(id);
+      if (!s) return;
+      update({ ...s, openedAt: Date.now() });
+    }
+    go('lagu');
   };
 
   const remove = async (s: StoredSong) => {
@@ -164,10 +197,14 @@ export function App() {
     await deleteSong(s.id);
     const rest = (library ?? []).filter((x) => x.id !== s.id);
     setLibrary(rest);
-    setCurrentId(rest[0]?.id ?? null);
+    setCurrent(null);
+    if (rest.length > 0) setView('pustaka');
   };
 
   if (hash === '#kamus') return <DictionaryInspector />;
+
+  const hasSongs = !!library && library.length > 0;
+  const songView = view !== 'pustaka' && current ? view : null;
 
   return (
     <div className="app">
@@ -175,22 +212,18 @@ export function App() {
         <a className="wordmark" href="#">
           Pindah Jari
         </a>
-        {library && library.length > 0 && (
+        {hasSongs && (
           <>
-            <label className="song-picker">
-              <span className="visually-hidden">Lagu</span>
-              <select value={currentId ?? ''} onChange={(e) => open(e.target.value)}>
-                {library.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.song.title || 'Tanpa judul'}
-                    {s.song.artist ? `, ${s.song.artist}` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <button className="library-btn" aria-pressed={view === 'pustaka'} onClick={() => go('pustaka')}>
+              Pustaka <span className="count">{library.length}</span>
+            </button>
+            <button className="switch-btn" onClick={() => setSwitcher(true)} aria-label="Cari lagu (Ctrl+K)">
+              <span className="current-title">{current ? current.song.title || 'Tanpa judul' : 'Cari lagu'}</span>
+              <kbd>Ctrl K</kbd>
+            </button>
             {current && (
               <nav className="views" aria-label="Tampilan">
-                {(['lagu', 'main', 'latihan'] as View[]).map((v) => (
+                {(['lagu', 'main', 'latihan'] as SongView[]).map((v) => (
                   <button key={v} aria-pressed={view === v} onClick={() => go(v)}>
                     {VIEW_LABEL[v]}
                   </button>
@@ -198,7 +231,7 @@ export function App() {
               </nav>
             )}
             <ImportArea variant="compact" onImported={onImported} />
-            {current && (
+            {current && songView && (
               <button className="ghost-btn quiet-btn" onClick={() => void remove(current)}>
                 Hapus lagu
               </button>
@@ -216,19 +249,28 @@ export function App() {
           )}
         </div>
       )}
-      {library === null ? null : current ? (
-        <Workspace
-          key={current.id}
-          stored={current}
-          view={view}
-          onOptions={(options) => update({ ...current, options })}
-          onPlay={(play) => update({ ...current, play })}
-          onView={go}
-        />
-      ) : (
+      {library === null ? null : !hasSongs ? (
         <main className="empty">
           <ImportArea variant="hero" onImported={onImported} />
         </main>
+      ) : current && songView ? (
+        <Workspace
+          key={current.id}
+          stored={current}
+          view={songView}
+          onOptions={(options) => update({ ...current, options })}
+          onPlay={(play) => update({ ...current, play })}
+          onView={go}
+          onSourceCapo={(capo) => {
+            const song = withSourceCapo(current.song, capo);
+            update({ ...current, song, options: { ...current.options, capo: initialOptions(song).capo } });
+          }}
+        />
+      ) : (
+        <LibraryView songs={library} currentId={current?.id ?? null} onOpen={(id) => void open(id)} />
+      )}
+      {switcher && hasSongs && (
+        <QuickSwitcher songs={library} onPick={(id) => void open(id)} onClose={() => setSwitcher(false)} />
       )}
     </div>
   );

@@ -3,7 +3,7 @@ import { extractPdfText, type PdfJsLib } from './pdfExtract';
 import type { Song } from './song';
 
 export type { Song, SongLine, SongSection, ChordPlacement } from './song';
-export { chordOccurrences, chordSequence, uniqueChords } from './song';
+export { chordOccurrences, chordSequence, uniqueChords, withSourceCapo } from './song';
 export type { ChordOccurrence } from './song';
 export { parseChordText } from './textFallback';
 export { isUltimateGuitarOrigin, parseUgContent, songFromUgMessage } from './ultimateGuitar';

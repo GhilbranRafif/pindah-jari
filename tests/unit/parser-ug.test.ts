@@ -65,8 +65,10 @@ describe('parser format Ultimate Guitar', () => {
     expect(s.sections[0]!.lines[0]).toMatchObject({ lyric: 'kata  lain', chords: [{ name: 'G', col: 5 }] });
   });
 
-  it('capo dari UG diberi catatan', () => {
-    expect(parseUgContent('[ch]G[/ch]', { capo: 2 }).warnings.join()).toMatch(/capo 2/);
+  it('chord lembar bercapo disimpan sebagai bunyi asli', () => {
+    const s = parseUgContent('[ch]Em[/ch] [ch]G[/ch] [ch]D/F#[/ch] [ch]A7sus4[/ch]', { capo: 2 });
+    expect(s.sourceCapo).toBe(2);
+    expect(chordSequence(s)).toEqual(['F#m', 'A', 'E/G#', 'B7sus4']);
   });
 });
 

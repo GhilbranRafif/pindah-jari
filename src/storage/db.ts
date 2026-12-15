@@ -4,7 +4,7 @@
  */
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { PlanOptions } from '../core/optimizer/plan';
-import type { Song } from '../core/parser';
+import { uniqueChords, type Song } from '../core/parser';
 import type { PlaySettings } from '../core/play/timeline';
 import type { PracticeRecord } from '../core/practice/session';
 
@@ -23,8 +23,35 @@ export interface StoredSong {
   play?: PlaySettings;
 }
 
+/** Data ringkas untuk pustaka; isi lagu (lirik) hanya dimuat saat lagu dibuka. */
+export interface SongMeta {
+  id: string;
+  title: string;
+  artist: string;
+  openedAt: number;
+  importedAt: number;
+  source: SongSource;
+  /** Jumlah chord unik. */
+  chordCount: number;
+  sourceCapo: number;
+}
+
+export function songMeta(s: StoredSong): SongMeta {
+  return {
+    id: s.id,
+    title: s.song.title,
+    artist: s.song.artist,
+    openedAt: s.openedAt,
+    importedAt: s.importedAt,
+    source: s.source,
+    chordCount: uniqueChords(s.song).length,
+    sourceCapo: s.song.sourceCapo ?? 0,
+  };
+}
+
 interface Schema extends DBSchema {
   songs: { key: string; value: StoredSong; indexes: { openedAt: number } };
+  meta: { key: string; value: SongMeta };
   practice: { key: string; value: PracticeRecord; indexes: { songId: string } };
 }
 
@@ -32,8 +59,8 @@ const DB_NAME = 'pindah-jari';
 let dbPromise: Promise<IDBPDatabase<Schema>> | null = null;
 
 function db(): Promise<IDBPDatabase<Schema>> {
-  dbPromise ??= openDB<Schema>(DB_NAME, 2, {
-    upgrade(d, oldVersion) {
+  dbPromise ??= openDB<Schema>(DB_NAME, 3, {
+    async upgrade(d, oldVersion, _newVersion, tx) {
       if (oldVersion < 1) {
         const store = d.createObjectStore('songs', { keyPath: 'id' });
         store.createIndex('openedAt', 'openedAt');
@@ -42,26 +69,38 @@ function db(): Promise<IDBPDatabase<Schema>> {
         const practice = d.createObjectStore('practice', { keyPath: 'id' });
         practice.createIndex('songId', 'songId');
       }
+      if (oldVersion < 3) {
+        // Pisahkan data ringkas agar pustaka tidak memuat lirik semua lagu.
+        d.createObjectStore('meta', { keyPath: 'id' });
+        const meta = tx.objectStore('meta');
+        for (const s of await tx.objectStore('songs').getAll()) await meta.put(songMeta(s));
+      }
     },
   });
   return dbPromise;
 }
 
-/** Lagu tersimpan, yang terakhir dibuka lebih dulu. */
-export async function listSongs(): Promise<StoredSong[]> {
-  const all = await (await db()).getAllFromIndex('songs', 'openedAt');
-  return all.reverse();
+/** Data ringkas semua lagu, yang terakhir dibuka lebih dulu. */
+export async function listSongMeta(): Promise<SongMeta[]> {
+  const all = await (await db()).getAll('meta');
+  return all.sort((a, b) => b.openedAt - a.openedAt);
+}
+
+export async function getSong(id: string): Promise<StoredSong | undefined> {
+  return (await db()).get('songs', id);
 }
 
 export async function saveSong(s: StoredSong): Promise<void> {
-  await (await db()).put('songs', s);
+  const tx = (await db()).transaction(['songs', 'meta'], 'readwrite');
+  await Promise.all([tx.objectStore('songs').put(s), tx.objectStore('meta').put(songMeta(s)), tx.done]);
 }
 
 /** Hapus lagu beserta riwayat latihannya. */
 export async function deleteSong(id: string): Promise<void> {
   const d = await db();
-  const tx = d.transaction(['songs', 'practice'], 'readwrite');
+  const tx = d.transaction(['songs', 'meta', 'practice'], 'readwrite');
   await tx.objectStore('songs').delete(id);
+  await tx.objectStore('meta').delete(id);
   const keys = await tx.objectStore('practice').index('songId').getAllKeys(id);
   await Promise.all(keys.map((k) => tx.objectStore('practice').delete(k)));
   await tx.done;

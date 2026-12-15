@@ -6,7 +6,7 @@
  */
 import { parseChord } from '../music/chordName';
 import { assembleSections, tokenize, type ClassifiedLine } from './assemble';
-import type { ChordPlacement, Song } from './song';
+import { withSourceCapo, type ChordPlacement, type Song } from './song';
 
 /** Pesan dari bookmarklet (lihat src/ui/bookmarklet.ts). */
 export interface UgMessage {
@@ -112,16 +112,12 @@ export function parseUgContent(
 ): Song {
   const warnings: string[] = [];
   const lines = content.split(/\r?\n/).flatMap((raw) => classify(raw, warnings));
-  if (meta.capo) {
-    warnings.push(
-      `Penulis di Ultimate Guitar memakai capo ${meta.capo}: chord tertulis adalah bentuk relatif capo. ` +
-        `Pasang capo di fret ${meta.capo} pada gitarmu agar cocok dengan rekaman, dan biarkan capo 0 di Pindah Jari.`,
-    );
-  }
-  return {
+  const song: Song = {
     title: meta.title ?? '',
     artist: meta.artist ?? '',
     sections: assembleSections(lines),
     warnings: [...new Set(warnings)],
   };
+  // Chord UG ditulis relatif capo penulis; simpan sebagai bunyi asli.
+  return meta.capo ? withSourceCapo(song, meta.capo) : song;
 }

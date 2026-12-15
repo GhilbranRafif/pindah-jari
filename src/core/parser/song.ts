@@ -1,4 +1,5 @@
 /** Model lagu terstruktur hasil parser (PDF atau teks tempel). */
+import { transposeChordName } from '../music/transpose';
 
 export interface ChordPlacement {
   /** Nama chord seperti tertulis, mis. "Cmaj7". */
@@ -27,6 +28,31 @@ export interface Song {
   sections: SongSection[];
   /** Catatan parser untuk pengguna (Bahasa Indonesia). */
   warnings: string[];
+  /**
+   * Capo yang dipakai lembar asli. Chord di `sections` SELALU nama bunyi asli:
+   * lembar bercapo 2 bertuliskan "Em" disimpan sebagai "F#m". Kosong = 0.
+   */
+  sourceCapo?: number;
+}
+
+/**
+ * Ubah capo lembar asli. Chord tertulis di lembar adalah bentuk relatif capo,
+ * jadi semua chord digeser sebesar selisih capo agar tetap nama bunyi asli.
+ */
+export function withSourceCapo(song: Song, capo: number): Song {
+  const delta = capo - (song.sourceCapo ?? 0);
+  if (delta === 0) return song;
+  return {
+    ...song,
+    sourceCapo: capo,
+    sections: song.sections.map((s) => ({
+      ...s,
+      lines: s.lines.map((l) => ({
+        ...l,
+        chords: l.chords.map((c) => ({ ...c, name: transposeChordName(c.name, delta) ?? c.name })),
+      })),
+    })),
+  };
 }
 
 /** Urutan chord seluruh lagu (dipakai optimizer dan latihan). */
