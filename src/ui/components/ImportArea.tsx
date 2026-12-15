@@ -1,8 +1,10 @@
 import { useRef, useState, type CSSProperties } from 'react';
 import { parseChordText, type Song } from '../../core/parser';
+import type { SongSource } from '../../storage/db';
+import { UgDialog } from './UgDialog';
 
 interface Props {
-  onImported: (song: Song, source: 'pdf' | 'teks', fileName?: string) => void;
+  onImported: (song: Song, source: SongSource, fileName?: string) => void;
   /** Tampilan besar untuk layar kosong; ringkas untuk di header. */
   variant: 'hero' | 'compact';
 }
@@ -17,6 +19,7 @@ export function ImportArea({ onImported, variant }: Props) {
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const ugDialog = useRef<HTMLDialogElement>(null);
   const [title, setTitle] = useState('');
   const [artist, setArtist] = useState('');
   const [text, setText] = useState('');
@@ -106,12 +109,16 @@ export function ImportArea({ onImported, variant }: Props) {
         <button className="ghost-btn" onClick={() => dialog.current?.showModal()}>
           Tempel teks
         </button>
+        <button className="ghost-btn" onClick={() => ugDialog.current?.showModal()}>
+          Dari Ultimate Guitar
+        </button>
         {error && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
         {pasteDialog}
+      <UgDialog dialog={ugDialog} />
       </div>
     );
   }
@@ -138,7 +145,7 @@ export function ImportArea({ onImported, variant }: Props) {
       <p className="hero-kicker">Main gitar tanpa jari tersandung</p>
       <h1>Bawa lembar chord-mu</h1>
       <p className="hero-lead">
-        Seret PDF dari Ultimate Guitar ke sini. Pindah Jari memilih satu bentuk untuk tiap chord supaya
+        Seret PDF dari Ultimate Guitar ke sini, atau kirim lagunya langsung dari halaman Ultimate Guitar. Pindah Jari memilih satu bentuk untuk tiap chord supaya
         perpindahan jarimu di lagu itu paling ringan, lalu mengajakmu main bareng lirik yang bergulir.
       </p>
       <div className="actions">
@@ -149,10 +156,13 @@ export function ImportArea({ onImported, variant }: Props) {
         <button className="ghost-btn" onClick={() => dialog.current?.showModal()}>
           Tempel teks
         </button>
+        <button className="ghost-btn" onClick={() => ugDialog.current?.showModal()}>
+          Dari Ultimate Guitar
+        </button>
       </div>
       <ol className="hero-steps">
         <li>
-          <b>Impor</b> PDF atau teks
+          <b>Impor</b> PDF, teks, atau dari Ultimate Guitar
         </li>
         <li>
           <b>Pilih</b> bentuk termudah
@@ -168,6 +178,7 @@ export function ImportArea({ onImported, variant }: Props) {
         </p>
       )}
       {pasteDialog}
+      <UgDialog dialog={ugDialog} />
     </div>
   );
 }

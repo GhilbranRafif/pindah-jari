@@ -570,3 +570,36 @@ kbd {
     animation: none !important; transition: none !important;
   }
 }
+
+/* ---- bookmarklet Ultimate Guitar ---- */
+.ug-dialog { width: min(620px, 92vw); }
+.ug-steps { margin: 18px 0; padding: 0; list-style: none; counter-reset: ug; display: grid; gap: 14px; }
+.ug-steps li {
+  counter-increment: ug; display: grid; grid-template-columns: 34px 1fr; gap: 4px 12px; align-items: start; font-size: 16px;
+}
+.ug-steps li::before {
+  content: counter(ug); grid-row: span 3; width: 30px; height: 30px; border-radius: 50%;
+  display: grid; place-items: center; font-family: var(--mono); font-weight: 600;
+  border: 1px solid var(--flame); color: var(--flame);
+}
+.ug-steps li > * { grid-column: 2; }
+.ug-steps kbd {
+  font-family: var(--mono); font-size: 13px; padding: 1px 6px; border: 1px solid var(--board-line);
+  border-bottom-width: 2px; border-radius: 6px; background: var(--rosewood);
+}
+.bookmarklet {
+  justify-self: start; margin-top: 6px; padding: 10px 18px; border-radius: 999px; cursor: grab;
+  border: 1px dashed var(--flame); color: var(--flame); font-weight: 700; text-decoration: none;
+  background: rgb(255 138 61 / 0.08); transition: background-color 200ms, transform 160ms var(--ease-spring);
+}
+.bookmarklet:hover { background: rgb(255 138 61 / 0.16); transform: translateY(-1px); }
+.bookmarklet:active { cursor: grabbing; }
+.ug-dialog code { font-family: var(--mono); color: var(--bone); }
+
+.receive-status {
+  display: flex; align-items: center; gap: 14px; justify-content: center;
+  padding: 12px 20px; border-bottom: 1px solid var(--board-line); background: var(--board); font-weight: 600;
+  animation: rise 400ms var(--ease-out);
+}
+.receive-status.menunggu span { color: var(--flame); }
+.receive-status.gagal span { color: var(--warn); }

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_OPTIONS, planSong, suggestCapos, type PlanOptions } from '../core/optimizer/plan';
 import { chordOccurrences, chordSequence, uniqueChords, type Song } from '../core/parser';
 import { normalizePlay, type PlaySettings } from '../core/play/timeline';
-import { deleteSong, listSongs, newId, saveSong, type StoredSong } from '../storage/db';
+import { deleteSong, listSongs, newId, saveSong, type SongSource, type StoredSong } from '../storage/db';
+import { useUgReceiver } from './useUgReceiver';
 import { ChordPanel } from './components/ChordPanel';
 import { ImportArea } from './components/ImportArea';
 import { PlanControls, ShapeStrip } from './components/PlanControls';
@@ -124,7 +125,7 @@ export function App() {
     void saveSong(s);
   }, []);
 
-  const onImported = (song: Song, source: 'pdf' | 'teks', fileName?: string) => {
+  const onImported = (song: Song, source: SongSource, fileName?: string) => {
     const now = Date.now();
     const s: StoredSong = {
       id: newId(),
@@ -139,6 +140,17 @@ export function App() {
     setCurrentId(s.id);
     setView('lagu');
   };
+
+  const clearHash = useCallback(() => {
+    history.replaceState(null, '', location.pathname + location.search);
+    setHash('');
+  }, []);
+  const [receive, dismissReceive] = useUgReceiver(
+    hash,
+    library !== null,
+    (song, url) => onImported(song, 'ultimate-guitar', url),
+    clearHash,
+  );
 
   const open = (id: string) => {
     const s = library?.find((x) => x.id === id);
@@ -194,6 +206,16 @@ export function App() {
           </>
         )}
       </header>
+      {receive && (
+        <div className={`receive-status ${receive.kind}`} role={receive.kind === 'gagal' ? 'alert' : 'status'}>
+          <span>{receive.text}</span>
+          {receive.kind === 'gagal' && (
+            <button className="ghost-btn quiet-btn" onClick={dismissReceive}>
+              Tutup
+            </button>
+          )}
+        </div>
+      )}
       {library === null ? null : current ? (
         <Workspace
           key={current.id}

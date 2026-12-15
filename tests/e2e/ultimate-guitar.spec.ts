@@ -1,0 +1,95 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+
+const SHOTS = 'test-output/screens';
+const UG_URL = 'https://tabs.ultimate-guitar.com/tab/penulis/lagu-uji-chords-123';
+
+// Halaman UG tiruan (lirik karangan sendiri). Semua permintaan ke UG dicegat:
+// tes tidak pernah menghubungi situs aslinya.
+function fakeUgPage(type: string): string {
+  const content = [
+    '[Verse 1]',
+    '[tab][ch]Am[/ch]        [ch]F[/ch]',
+    'Lampu kota mulai menyala[/tab]',
+    '[tab][ch]C[/ch]          [ch]G[/ch]',
+    'Kita pulang lewat jalan lama[/tab]',
+    '',
+    '[Chorus]',
+    '[tab][ch]F[/ch]     [ch]G[/ch]     [ch]Am[/ch]',
+    'Ho ho ho[/tab]',
+  ].join('\r\n');
+  const data = {
+    tab: { id: 123, type, song_name: 'Lagu Uji', artist_name: 'Penulis', tab_url: UG_URL },
+    tab_view: { wiki_tab: { content }, meta: { capo: 0 } },
+  };
+  return `<!doctype html><title>UG</title><body>halaman lagu<script>window.UGAPP={store:{page:{data:${JSON.stringify(data)}}}}</script></body>`;
+}
+
+async function openFakeUg(context: BrowserContext, type: string): Promise<Page> {
+  await context.route('https://*.ultimate-guitar.com/**', (r) =>
+    r.fulfill({ contentType: 'text/html', body: fakeUgPage(type) }),
+  );
+  const ug = await context.newPage();
+  await ug.goto(UG_URL);
+  return ug;
+}
+
+/** Ambil kode bookmarklet dari dialog aplikasi, persis yang akan diseret pengguna. */
+async function bookmarkletFromApp(page: Page): Promise<string> {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Dari Ultimate Guitar' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari Ultimate Guitar' });
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() =>
+    Promise.allSettled(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)),
+  );
+  await page.screenshot({ path: `${SHOTS}/tahap9-dialog-ug.png` });
+  const href = await dialog.getByRole('link', { name: 'Kirim ke Pindah Jari' }).getAttribute('href');
+  expect(href).toMatch(/^javascript:/);
+  return decodeURIComponent(href!.slice('javascript:'.length));
+}
+
+test('bookmarklet mengirim lagu Chords dari halaman UG ke aplikasi', async ({ page, context }) => {
+  const code = await bookmarkletFromApp(page);
+  const ug = await openFakeUg(context, 'Chords');
+
+  const appTab = context.waitForEvent('page');
+  await ug.evaluate(code);
+  const app = await appTab;
+
+  await expect(app.getByRole('heading', { level: 1, name: 'Lagu Uji' })).toBeVisible();
+  await expect(app.locator('.song-head .artist')).toHaveText('Penulis');
+  await expect(app.locator('.sheet h3')).toHaveText(['Verse 1', 'Chorus']);
+  await expect(app.locator('.strip-item .chordname')).toHaveText(['Am', 'F', 'C', 'G']);
+  expect(new URL(app.url()).hash).toBe('');
+  await app.evaluate(() =>
+    Promise.allSettled(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)),
+  );
+  await app.screenshot({ path: `${SHOTS}/tahap9-lagu-dari-ug.png` });
+});
+
+test('lagu Pro ditolak oleh bookmarklet dan tidak membuka aplikasi', async ({ page, context }) => {
+  const code = await bookmarkletFromApp(page);
+  const ug = await openFakeUg(context, 'Pro');
+  const alert = ug.waitForEvent('dialog');
+  void ug.evaluate(code);
+  const d = await alert;
+  expect(d.message()).toMatch(/hanya menerima lagu tipe Chords/);
+  await d.dismiss();
+  expect(context.pages()).toHaveLength(2);
+});
+
+test('pesan dari origin lain diabaikan', async ({ context }) => {
+  await context.route('https://jahat.example/**', (r) => r.fulfill({ contentType: 'text/html', body: '<p>x</p>' }));
+  const evil = await context.newPage();
+  await evil.goto('https://jahat.example/');
+  const appTab = context.waitForEvent('page');
+  await evil.evaluate(() => {
+    const w = window.open('http://localhost:5179/#terima', '_blank')!;
+    addEventListener('message', () =>
+      w.postMessage({ type: 'pindah-jari:lagu', v: 1, title: 'Palsu', artist: '', tabType: 'Chords', content: '[ch]G[/ch]', capo: 0, url: '' }, '*'),
+    );
+  });
+  const app = await appTab;
+  await expect(app.getByRole('alert')).toContainText('Tidak ada lagu yang masuk', { timeout: 12_000 });
+  await expect(app.getByRole('heading', { name: 'Palsu' })).toHaveCount(0);
+});

@@ -6,6 +6,8 @@ export type { Song, SongLine, SongSection, ChordPlacement } from './song';
 export { chordOccurrences, chordSequence, uniqueChords } from './song';
 export type { ChordOccurrence } from './song';
 export { parseChordText } from './textFallback';
+export { isUltimateGuitarOrigin, parseUgContent, songFromUgMessage } from './ultimateGuitar';
+export type { UgMessage, UgParseResult } from './ultimateGuitar';
 export type { PdfJsLib } from './pdfExtract';
 
 /** PDF Ultimate Guitar -> lagu terstruktur. */

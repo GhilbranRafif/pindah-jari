@@ -8,10 +8,13 @@ import type { Song } from '../core/parser';
 import type { PlaySettings } from '../core/play/timeline';
 import type { PracticeRecord } from '../core/practice/session';
 
+export type SongSource = 'pdf' | 'teks' | 'ultimate-guitar';
+
 export interface StoredSong {
   id: string;
   song: Song;
-  source: 'pdf' | 'teks';
+  source: SongSource;
+  /** Nama file PDF, atau alamat halaman UG untuk lagu dari bookmarklet. */
   fileName?: string;
   importedAt: number;
   openedAt: number;
