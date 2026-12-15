@@ -5,6 +5,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { PlanOptions } from '../core/optimizer/plan';
 import type { Song } from '../core/parser';
+import type { PlaySettings } from '../core/play/timeline';
 import type { PracticeRecord } from '../core/practice/session';
 
 export interface StoredSong {
@@ -15,6 +16,8 @@ export interface StoredSong {
   importedAt: number;
   openedAt: number;
   options: PlanOptions;
+  /** Pengaturan mode Main; tidak ada pada lagu lama. */
+  play?: PlaySettings;
 }
 
 interface Schema extends DBSchema {

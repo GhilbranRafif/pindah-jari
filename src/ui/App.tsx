@@ -1,17 +1,37 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_OPTIONS, planSong, suggestCapos, type PlanOptions } from '../core/optimizer/plan';
 import { chordOccurrences, chordSequence, uniqueChords, type Song } from '../core/parser';
+import { normalizePlay, type PlaySettings } from '../core/play/timeline';
 import { deleteSong, listSongs, newId, saveSong, type StoredSong } from '../storage/db';
 import { ChordPanel } from './components/ChordPanel';
 import { ImportArea } from './components/ImportArea';
 import { PlanControls, ShapeStrip } from './components/PlanControls';
 import { SongSheet } from './components/SongSheet';
 import { DictionaryInspector } from './DictionaryInspector';
+import { Icon } from './components/Icon';
+import { PlayView } from './play/PlayView';
 import { PracticeView } from './practice/PracticeView';
 
-type View = 'lagu' | 'latihan';
+type View = 'lagu' | 'main' | 'latihan';
 
-function Workspace({ stored, view, onOptions }: { stored: StoredSong; view: View; onOptions: (o: PlanOptions) => void }) {
+const VIEW_LABEL: Record<View, string> = { lagu: 'Lagu', main: 'Main', latihan: 'Latihan' };
+
+/** Ganti tampilan dengan transisi bila browser mendukung View Transitions. */
+function withTransition(fn: () => void) {
+  const d = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+  if (d.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) d.startViewTransition(fn);
+  else fn();
+}
+
+interface WorkspaceProps {
+  stored: StoredSong;
+  view: View;
+  onOptions: (o: PlanOptions) => void;
+  onPlay: (p: PlaySettings) => void;
+  onView: (v: View) => void;
+}
+
+function Workspace({ stored, view, onOptions, onPlay, onView }: WorkspaceProps) {
   const { song, options } = stored;
   const seq = useMemo(() => chordSequence(song), [song]);
   const occurrences = useMemo(() => chordOccurrences(song), [song]);
@@ -41,6 +61,7 @@ function Workspace({ stored, view, onOptions }: { stored: StoredSong; view: View
   }, [occurrences.length, view]);
 
   if (view === 'latihan') return <PracticeView songId={stored.id} song={song} plan={plan} order={order} />;
+  if (view === 'main') return <PlayView song={song} plan={plan} settings={normalizePlay(stored.play)} onSettings={onPlay} />;
 
   return (
     <div className="workspace">
@@ -48,6 +69,10 @@ function Workspace({ stored, view, onOptions }: { stored: StoredSong; view: View
         <header className="song-head">
           <h1>{song.title || 'Tanpa judul'}</h1>
           {song.artist && <p className="artist">{song.artist}</p>}
+          <button className="primary cta" onClick={() => onView('main')}>
+            <Icon name="play" size={18} />
+            Main lagu ini
+          </button>
         </header>
         <PlanControls options={options} suggestions={suggestions} onChange={onOptions} />
         <ShapeStrip
@@ -92,6 +117,7 @@ export function App() {
   }, []);
 
   const current = library?.find((s) => s.id === currentId) ?? null;
+  const go = (v: View) => withTransition(() => setView(v));
 
   const update = useCallback((s: StoredSong) => {
     setLibrary((lib) => [s, ...(lib ?? []).filter((x) => x.id !== s.id)]);
@@ -152,9 +178,9 @@ export function App() {
             </label>
             {current && (
               <nav className="views" aria-label="Tampilan">
-                {(['lagu', 'latihan'] as View[]).map((v) => (
-                  <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>
-                    {v === 'lagu' ? 'Lagu' : 'Latihan'}
+                {(['lagu', 'main', 'latihan'] as View[]).map((v) => (
+                  <button key={v} aria-pressed={view === v} onClick={() => go(v)}>
+                    {VIEW_LABEL[v]}
                   </button>
                 ))}
               </nav>
@@ -169,7 +195,14 @@ export function App() {
         )}
       </header>
       {library === null ? null : current ? (
-        <Workspace key={current.id} stored={current} view={view} onOptions={(options) => update({ ...current, options })} />
+        <Workspace
+          key={current.id}
+          stored={current}
+          view={view}
+          onOptions={(options) => update({ ...current, options })}
+          onPlay={(play) => update({ ...current, play })}
+          onView={go}
+        />
       ) : (
         <main className="empty">
           <ImportArea variant="hero" onImported={onImported} />

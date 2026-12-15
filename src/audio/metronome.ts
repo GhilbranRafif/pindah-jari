@@ -17,8 +17,8 @@ export interface MetronomeOptions {
   bpmAt: (beat: number) => number;
   beatsPerBar: number;
   onBeat: (b: BeatInfo) => void;
-  /** Bunyi klik; false = hanya visual. */
-  sound?: boolean;
+  /** Bunyi klik; false = hanya visual. Fungsi dibaca tiap ketukan (bisa diubah saat berjalan). */
+  sound?: boolean | (() => boolean);
 }
 
 const LOOKAHEAD_S = 0.12;
@@ -67,7 +67,8 @@ export class Metronome {
       const beat = this.nextBeat;
       const bpm = this.opts.bpmAt(beat);
       const accent = beat % this.opts.beatsPerBar === 0;
-      if (this.opts.sound !== false) this.click(this.nextTime, accent);
+      const sound = typeof this.opts.sound === 'function' ? this.opts.sound() : this.opts.sound !== false;
+      if (sound) this.click(this.nextTime, accent);
       const delay = Math.max(0, (this.nextTime - ctx.currentTime) * 1000);
       const id = window.setTimeout(() => {
         this.pending = this.pending.filter((p) => p !== id);

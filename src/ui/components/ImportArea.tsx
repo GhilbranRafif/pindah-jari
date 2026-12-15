@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import { parseChordText, type Song } from '../../core/parser';
 
 interface Props {
@@ -130,10 +130,16 @@ export function ImportArea({ onImported, variant }: Props) {
         void onFile(e.dataTransfer.files[0]);
       }}
     >
+      <div className="hero-strings" aria-hidden="true">
+        {Array.from({ length: 6 }, (_, i) => (
+          <span key={i} style={{ '--i': i } as CSSProperties} />
+        ))}
+      </div>
+      <p className="hero-kicker">Main gitar tanpa jari tersandung</p>
       <h1>Bawa lembar chord-mu</h1>
-      <p>
+      <p className="hero-lead">
         Seret PDF dari Ultimate Guitar ke sini. Pindah Jari memilih satu bentuk untuk tiap chord supaya
-        perpindahan jarimu di lagu itu paling ringan.
+        perpindahan jarimu di lagu itu paling ringan, lalu mengajakmu main bareng lirik yang bergulir.
       </p>
       <div className="actions">
         <label className="primary file-btn">
@@ -144,7 +150,18 @@ export function ImportArea({ onImported, variant }: Props) {
           Tempel teks
         </button>
       </div>
-      <p className="quiet">File dibaca dan disimpan di laptop ini saja.</p>
+      <ol className="hero-steps">
+        <li>
+          <b>Impor</b> PDF atau teks
+        </li>
+        <li>
+          <b>Pilih</b> bentuk termudah
+        </li>
+        <li>
+          <b>Main</b> mengikuti tempo
+        </li>
+      </ol>
+      <p className="quiet small">File dibaca dan disimpan di laptop ini saja.</p>
       {error && (
         <p className="error" role="alert">
           {error}

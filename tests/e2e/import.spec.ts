@@ -15,6 +15,7 @@ const panel = (page: Page) => page.getByRole('complementary', { name: 'Bentuk ch
 test('layar kosong mengajak impor', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Bawa lembar chord-mu' })).toBeVisible();
+  await page.waitForTimeout(1200); // animasi masuk selesai
   await page.screenshot({ path: `${SHOTS}/tahap4-kosong.png` });
 });
 
