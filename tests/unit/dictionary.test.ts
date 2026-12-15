@@ -111,6 +111,50 @@ describe('cakupan', () => {
     expect(lookupChord('C13#11').voicings).toEqual([]);
   });
 
+  const ROOTS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  it.each(['', 'm', '7', 'm7', 'maj7', 'sus2', 'sus4', '7sus4', 'add9', '6', 'm6', '9', 'dim', 'dim7', 'aug', 'm7b5', '5', 'mmaj7'])(
+    'jenis "%s" punya bentuk untuk ke-12 nada dasar',
+    (suffix) => {
+      const missing = ROOTS.filter((r) => lookupChord(r + suffix).voicings.length === 0);
+      expect(missing, `tanpa bentuk: ${missing.join(' ')}`).toEqual([]);
+    },
+  );
+
+  it.each([
+    'D/F#', 'A/C#', 'G/B', 'C/G', 'C/E', 'Em/D', 'C/B', 'F/A', 'D/A', 'G/D', 'E/G#',
+    'Bm/A', 'F/G', 'Am/C', 'Am/G', 'Dm/C', 'G/F#', 'A/E', 'D/C', 'Em/B', 'Am/E', 'Em/F#',
+  ])('slash chord %s punya bentuk', (name) => {
+    expect(lookupChord(name).voicings.length).toBeGreaterThan(0);
+  });
+
+  it('ejaan lain jenis yang sama dikenali', () => {
+    for (const [a, b] of [['CmMaj7', 'Cmmaj7'], ['Cm(maj7)', 'Cmmaj7'], ['C°', 'Cdim'], ['Cø', 'Cm7b5'], ['C+', 'Caug'], ['C7sus', 'C7sus4'], ['Am(add9)', 'Amadd9']]) {
+      expect(fretsOf(a!), a).toEqual(fretsOf(b!));
+      expect(fretsOf(a!).length, a).toBeGreaterThan(0);
+    }
+  });
+
+  it('templat baru tidak ada yang ditolak validasi (capo 0-7)', () => {
+    for (const capo of CAPOS) expect(buildDictionary(capo).rejected).toEqual([]);
+  });
+
+  it.each([
+    ['D/F#', '200232'],
+    ['A/C#', 'x42220'],
+    ['Bm7b5', 'x2323x'],
+    ['Cadd9', 'x32030'],
+    ['C/B', 'x22010'],
+    ['Ebadd9', 'x6536x'],
+    ['D7sus4', 'xx0213'],
+    ['A7sus4', 'x02030'],
+    ['C9', 'x32333'],
+    ['Bdim', 'x2343x'],
+    ['Am6', 'x02212'],
+    ['E5', '022xxx'],
+  ])('%s punya %s', (chord, frets) => {
+    expect(fretsOf(chord)).toContain(frets);
+  });
+
   it('enharmonis: C#m dan Dbm memberi kandidat yang sama', () => {
     expect(fretsOf('C#m')).toEqual(fretsOf('Dbm'));
     expect(fretsOf('C#m').length).toBeGreaterThan(0);

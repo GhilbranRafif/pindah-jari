@@ -21,7 +21,7 @@ export interface ChordSpec {
  * kata biasa yang kebetulan lolos tonal tidak dianggap chord.
  */
 const CHORD_TOKEN =
-  /^[A-G](#|b)?(maj|min|m|M|dim|aug|sus|add|\+|-|°|ø|\d|b|#|\(|\))*(\/[A-G](#|b)?)?$/;
+  /^[A-G](#|b)?(maj|Maj|min|m|M|dim|aug|sus|add|\+|-|°|ø|\d|b|#|\(|\))*(\/[A-G](#|b)?)?$/;
 
 export function parseChord(name: string): ChordSpec | null {
   const trimmed = name.trim();

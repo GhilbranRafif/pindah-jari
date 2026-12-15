@@ -19,7 +19,9 @@ const db = createRequire(import.meta.url)('@tombatossals/chords-db/lib/guitar.js
 const DB_KEY: Record<number, string> = {
   0: 'C', 1: 'Csharp', 2: 'D', 3: 'Eb', 4: 'E', 5: 'F', 6: 'Fsharp', 7: 'G', 8: 'Ab', 9: 'A', 10: 'Bb', 11: 'B',
 };
-const SUFFIX: Record<string, string> = { '': 'major', m: 'minor', '7': '7', maj7: 'maj7', m7: 'm7', sus2: 'sus2', sus4: 'sus4', add9: 'add9' };
+const SUFFIX: Record<string, string> = { '': 'major', m: 'minor', '7': '7', maj7: 'maj7', m7: 'm7', sus2: 'sus2', sus4: 'sus4', add9: 'add9',
+  '7sus4': '7sus4', '6': '6', m6: 'm6', '9': '9', dim: 'dim', dim7: 'dim7', aug: 'aug', m7b5: 'm7b5',
+  madd9: 'madd9', mmaj7: 'mmaj7' };
 
 function dbFrets(p: DbPosition): Fret[] {
   return p.frets.map((f) => (f < 0 ? null : f === 0 ? 0 : f + p.baseFret - 1));
