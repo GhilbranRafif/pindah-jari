@@ -102,15 +102,15 @@ export function ImportArea({ onImported, variant }: Props) {
   if (variant === 'compact') {
     return (
       <div className="import-compact">
-        <label className="primary file-btn">
+        <button className="primary" onClick={() => ugDialog.current?.showModal()}>
+          Dari Ultimate Guitar
+        </button>
+        <label className="ghost-btn file-btn">
           {fileInput}
           {busy ? 'Membaca PDF…' : 'Impor PDF'}
         </label>
         <button className="ghost-btn" onClick={() => dialog.current?.showModal()}>
           Tempel teks
-        </button>
-        <button className="ghost-btn" onClick={() => ugDialog.current?.showModal()}>
-          Dari Ultimate Guitar
         </button>
         {error && (
           <p className="error" role="alert">
@@ -118,7 +118,7 @@ export function ImportArea({ onImported, variant }: Props) {
           </p>
         )}
         {pasteDialog}
-      <UgDialog dialog={ugDialog} />
+        <UgDialog dialog={ugDialog} />
       </div>
     );
   }
@@ -143,26 +143,31 @@ export function ImportArea({ onImported, variant }: Props) {
         ))}
       </div>
       <p className="hero-kicker">Main gitar tanpa jari tersandung</p>
-      <h1>Bawa lembar chord-mu</h1>
+      <h1>Bawa lagu favoritmu</h1>
       <p className="hero-lead">
-        Seret PDF dari Ultimate Guitar ke sini, atau kirim lagunya langsung dari halaman Ultimate Guitar. Pindah Jari memilih satu bentuk untuk tiap chord supaya
-        perpindahan jarimu di lagu itu paling ringan, lalu mengajakmu main bareng lirik yang bergulir.
+        Kirim lagu langsung dari halaman Ultimate Guitar dengan satu klik. Pindah Jari memilih satu bentuk untuk tiap chord
+        supaya perpindahan jarimu paling ringan, lalu mengajakmu main bareng lirik yang bergulir.
       </p>
       <div className="actions">
-        <label className="primary file-btn">
+        <button className="primary" onClick={() => ugDialog.current?.showModal()}>
+          Ambil dari Ultimate Guitar
+        </button>
+      </div>
+      <p className="hero-alt">
+        Punya lembar sendiri?{' '}
+        <label className="link-btn">
           {fileInput}
           {busy ? 'Membaca PDF…' : 'Pilih PDF'}
         </label>
-        <button className="ghost-btn" onClick={() => dialog.current?.showModal()}>
-          Tempel teks
+        ,{' '}
+        <button className="link-btn" onClick={() => dialog.current?.showModal()}>
+          tempel teks
         </button>
-        <button className="ghost-btn" onClick={() => ugDialog.current?.showModal()}>
-          Dari Ultimate Guitar
-        </button>
-      </div>
+        , atau seret PDF ke sini.
+      </p>
       <ol className="hero-steps">
         <li>
-          <b>Impor</b> PDF, teks, atau dari Ultimate Guitar
+          <b>Kirim</b> lagu dari Ultimate Guitar
         </li>
         <li>
           <b>Pilih</b> bentuk termudah
@@ -171,7 +176,7 @@ export function ImportArea({ onImported, variant }: Props) {
           <b>Main</b> mengikuti tempo
         </li>
       </ol>
-      <p className="quiet small">File dibaca dan disimpan di laptop ini saja.</p>
+      <p className="quiet small">Lagu disimpan di laptop ini saja.</p>
       {error && (
         <p className="error" role="alert">
           {error}

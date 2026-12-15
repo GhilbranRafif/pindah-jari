@@ -96,7 +96,7 @@ test('lembar asli bercapo: chord jadi bunyi asli dan capo awal ikut lembar', asy
 
 test('migrasi database versi 2: lagu lama tetap ada di pustaka', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Bawa lembar chord-mu' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Bawa lagu favoritmu' })).toBeVisible();
   // Tutup koneksi aplikasi dengan pindah ke halaman kosong seasal, lalu buat DB v2 lama.
   await page.route('**/kosong.html', (r) => r.fulfill({ contentType: 'text/html', body: '<p>kosong</p>' }));
   await page.goto('/kosong.html');

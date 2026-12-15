@@ -684,3 +684,13 @@ kbd {
 .switcher li[aria-selected='true'] .lib-title { color: var(--flame); }
 .switcher-empty { padding: 16px 20px; margin: 0; }
 .switcher-hint { margin: 0; padding: 10px 20px; border-top: 1px solid var(--board-line); }
+
+/* jalur impor sekunder di halaman sambutan */
+.hero-alt { margin: -14px 0 30px; color: var(--bone-dim); font-size: 16px; animation: rise 700ms 360ms var(--ease-out) both; }
+.link-btn {
+  background: none; border: none; padding: 0; font: inherit; color: var(--bone); cursor: pointer;
+  text-decoration: underline; text-decoration-color: var(--flame); text-underline-offset: 4px; text-decoration-thickness: 2px;
+  transition: color 160ms;
+}
+.link-btn:hover { color: var(--flame); }
+.link-btn:focus-within, .link-btn:focus-visible { outline: 2px solid var(--flame); outline-offset: 2px; border-radius: 4px; }
