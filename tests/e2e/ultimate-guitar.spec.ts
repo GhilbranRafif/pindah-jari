@@ -24,12 +24,12 @@ function fakeUgPage(type: string, capo = 0): string {
   return `<!doctype html><title>UG</title><body>halaman lagu<script>window.UGAPP={store:{page:{data:${JSON.stringify(data)}}}}</script></body>`;
 }
 
-async function openFakeUg(context: BrowserContext, type: string, capo = 0): Promise<Page> {
+async function openFakeUg(context: BrowserContext, type: string, capo = 0, url = UG_URL): Promise<Page> {
   await context.route('https://*.ultimate-guitar.com/**', (r) =>
     r.fulfill({ contentType: 'text/html', body: fakeUgPage(type, capo) }),
   );
   const ug = await context.newPage();
-  await ug.goto(UG_URL);
+  await ug.goto(url);
   return ug;
 }
 
@@ -105,4 +105,23 @@ test('lagu UG bercapo terbuka dengan capo yang sama dan chord bunyi asli', async
   await expect(app.locator('.strip-item .chordname')).toHaveText(['Bm', 'G', 'D', 'A']);
   await expect(app.getByLabel('Lembar asli')).toHaveValue('2');
   await expect(app.getByRole('complementary', { name: 'Bentuk chord' })).toContainText('bentuk Am dengan capo 2');
+});
+
+test('alamat pendek /tab/<id> juga diterima', async ({ page, context }) => {
+  const code = await bookmarkletFromApp(page);
+  const ug = await openFakeUg(context, 'Chords', 0, 'https://tabs.ultimate-guitar.com/tab/123');
+  const appTab = context.waitForEvent('page');
+  await ug.evaluate(code);
+  const app = await appTab;
+  await expect(app.getByRole('heading', { level: 1, name: 'Lagu Uji' })).toBeVisible();
+});
+
+test('data lagu lain (halaman belum dimuat ulang) ditolak', async ({ page, context }) => {
+  const code = await bookmarkletFromApp(page);
+  const ug = await openFakeUg(context, 'Chords', 0, 'https://tabs.ultimate-guitar.com/tab/penulis/lagu-lain-chords-1234');
+  const alert = ug.waitForEvent('dialog');
+  void ug.evaluate(code);
+  const d = await alert;
+  expect(d.message()).toMatch(/Muat ulang halaman/);
+  await d.dismiss();
 });

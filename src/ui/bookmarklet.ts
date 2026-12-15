@@ -28,7 +28,7 @@ export function bookmarkletCode(appOrigin: string): string {
     alert('Pindah Jari hanya menerima lagu tipe Chords dari komunitas. Lagu ini: ' + t.type + '.');
     return;
   }
-  if (!location.pathname.endsWith('-' + t.id)) {
+  if (!location.pathname.split(/[\\/-]/).includes(String(t.id))) {
     alert('Muat ulang halaman ini dulu (F5), lalu klik bookmark lagi.');
     return;
   }
