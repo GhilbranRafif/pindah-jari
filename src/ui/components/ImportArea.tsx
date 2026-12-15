@@ -1,0 +1,156 @@
+import { useRef, useState } from 'react';
+import { parseChordText, type Song } from '../../core/parser';
+
+interface Props {
+  onImported: (song: Song, source: 'pdf' | 'teks', fileName?: string) => void;
+  /** Tampilan besar untuk layar kosong; ringkas untuk di header. */
+  variant: 'hero' | 'compact';
+}
+
+async function readPdf(file: File): Promise<Song> {
+  const { importPdfFile } = await import('../pdf'); // pdf.js dimuat saat dibutuhkan
+  return importPdfFile(file);
+}
+
+export function ImportArea({ onImported, variant }: Props) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [title, setTitle] = useState('');
+  const [artist, setArtist] = useState('');
+  const [text, setText] = useState('');
+
+  async function onFile(file: File | undefined) {
+    if (!file) return;
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      setError(`${file.name} bukan PDF. Pilih file PDF lembar chord, atau tempel teksnya.`);
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    try {
+      const song = await readPdf(file);
+      if (song.sections.length === 0) {
+        setError(`Tidak ada lirik atau chord yang terbaca di ${file.name}. Coba tempel teksnya.`);
+        return;
+      }
+      onImported(song, 'pdf', file.name);
+    } catch (e) {
+      setError(`PDF tidak bisa dibaca (${(e as Error).message}). Coba tempel teksnya.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const pasteDialog = (
+    <dialog ref={dialog} className="paste-dialog" aria-label="Tempel teks lagu">
+      <form
+        method="dialog"
+        onSubmit={() => {
+          if (!text.trim()) return;
+          onImported(parseChordText(text, { title, artist }), 'teks');
+          setText('');
+          setTitle('');
+          setArtist('');
+        }}
+      >
+        <h2>Tempel teks lagu</h2>
+        <p className="quiet">Format chord di atas lirik, seperti di halaman Ultimate Guitar.</p>
+        <div className="pair">
+          <label>
+            Judul
+            <input value={title} onChange={(e) => setTitle(e.target.value)} />
+          </label>
+          <label>
+            Artis
+            <input value={artist} onChange={(e) => setArtist(e.target.value)} />
+          </label>
+        </div>
+        <label>
+          Teks
+          <textarea rows={14} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
+        </label>
+        <div className="actions">
+          <button type="button" className="ghost-btn" onClick={() => dialog.current?.close()}>
+            Batal
+          </button>
+          <button type="submit" className="primary">
+            Simpan lagu
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+
+  const fileInput = (
+    <input
+      type="file"
+      accept="application/pdf,.pdf"
+      className="visually-hidden"
+      aria-label="Pilih PDF"
+      onChange={(e) => {
+        void onFile(e.target.files?.[0]);
+        e.target.value = '';
+      }}
+    />
+  );
+
+  if (variant === 'compact') {
+    return (
+      <div className="import-compact">
+        <label className="primary file-btn">
+          {fileInput}
+          {busy ? 'Membaca PDF…' : 'Impor PDF'}
+        </label>
+        <button className="ghost-btn" onClick={() => dialog.current?.showModal()}>
+          Tempel teks
+        </button>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {pasteDialog}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`dropzone${dragging ? ' over' : ''}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        void onFile(e.dataTransfer.files[0]);
+      }}
+    >
+      <h1>Bawa lembar chord-mu</h1>
+      <p>
+        Seret PDF dari Ultimate Guitar ke sini. Pindah Jari memilih satu bentuk untuk tiap chord supaya
+        perpindahan jarimu di lagu itu paling ringan.
+      </p>
+      <div className="actions">
+        <label className="primary file-btn">
+          {fileInput}
+          {busy ? 'Membaca PDF…' : 'Pilih PDF'}
+        </label>
+        <button className="ghost-btn" onClick={() => dialog.current?.showModal()}>
+          Tempel teks
+        </button>
+      </div>
+      <p className="quiet">File dibaca dan disimpan di laptop ini saja.</p>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {pasteDialog}
+    </div>
+  );
+}
