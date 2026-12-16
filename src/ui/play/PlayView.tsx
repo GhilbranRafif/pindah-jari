@@ -4,12 +4,14 @@ import { diffShapes } from '../../core/optimizer/cost';
 import { explainParts } from '../../core/optimizer/explain';
 import type { SongPlan } from '../../core/optimizer/plan';
 import type { Song } from '../../core/parser';
+import { chordBeats } from '../../core/play/tapSync';
 import {
   BPM_MAX, BPM_MIN, buildTimeline, durationSeconds, positionAt, type PlaySettings,
 } from '../../core/play/timeline';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { Icon } from '../components/Icon';
 import { sectionLabel } from '../components/SongSheet';
+import { fmtBpm, TapSession } from './TapSession';
 
 interface Props {
   song: Song;
@@ -31,10 +33,12 @@ function isTyping(t: EventTarget | null): boolean {
 
 /** Mode Main: lirik bergulir mengikuti tempo, chord menyala tepat waktu, mode panggung. */
 export function PlayView({ song, plan, settings, onSettings }: Props) {
+  const synced = useMemo(() => chordBeats(song, settings.sync), [song, settings.sync]);
   const tl = useMemo(
-    () => buildTimeline(song, settings),
-    [song, settings.beatsPerBar, settings.barsPerLine], // eslint-disable-line react-hooks/exhaustive-deps
+    () => buildTimeline(song, settings, synced.beats),
+    [song, settings.beatsPerBar, settings.barsPerLine, synced], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const [tapping, setTapping] = useState(false);
   const [beat, setBeat] = useState(0);
   const [status, setStatus] = useState<Status>('siap');
   const [countIn, setCountIn] = useState(0);
@@ -134,9 +138,11 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
     (lineIdx: number) => {
       const l = tl.lines[Math.min(tl.lines.length - 1, Math.max(0, lineIdx))];
       if (!l) return;
-      if (playing) start(l.startBeat);
+      // Baris tanpa chord dari sesi ketuk bisa mulai di tengah ketukan.
+      const at = Math.floor(l.startBeat);
+      if (playing) start(at);
       else {
-        setBeat(l.startBeat);
+        setBeat(at);
         setStatus((st) => (st === 'selesai' ? 'jeda' : st));
         const el = lineEls.current[tl.lines.indexOf(l)];
         const sc = scrollerRef.current;
@@ -147,7 +153,8 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
   );
 
   const setBpm = useCallback(
-    (bpm: number) => onSettings({ ...settingsRef.current, bpm: Math.min(BPM_MAX, Math.max(BPM_MIN, Math.round(bpm))) }),
+    (bpm: number) =>
+      onSettings({ ...settingsRef.current, bpm: Math.min(BPM_MAX, Math.max(BPM_MIN, Math.round(bpm * 10) / 10)) }),
     [onSettings],
   );
 
@@ -175,7 +182,7 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
   // Keyboard: spasi main/jeda, panah kiri/kanan pindah baris, atas/bawah tempo, P panggung.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return;
+      if (tapping || isTyping(e.target)) return;
       const cur = Math.max(0, pos.line);
       if (e.key === ' ') toggle();
       else if (e.key === 'ArrowRight') seekLine(cur + 1);
@@ -189,7 +196,13 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggle, seekLine, setBpm, pos.line, pos.lineProgress, stage, enterStage, exitStage]);
+  }, [toggle, seekLine, setBpm, pos.line, pos.lineProgress, stage, enterStage, exitStage, tapping]);
+
+  const openTapping = useCallback(() => {
+    stop();
+    setStatus((st) => (st === 'siap' ? st : 'jeda'));
+    setTapping(true);
+  }, [stop]);
 
   // Gulir halus: posisi pecahan dihitung tiap frame dari ketukan terakhir.
   useEffect(() => {
@@ -263,7 +276,7 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
           </button>
           <div className="bpm">
             <span className="bpm-num" data-testid="play-bpm">
-              {settings.bpm}
+              {fmtBpm(settings.bpm)}
             </span>
             <span className="bpm-unit">BPM</span>
           </div>
@@ -281,6 +294,29 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
           />
         </div>
 
+        <div className="tap-entry">
+          <button className="ghost-btn" onClick={openTapping}>
+            <Icon name="tap" size={18} />
+            {settings.sync ? 'Ketuk ulang tempo' : 'Ketuk tempo lagu'}
+          </button>
+          {settings.sync ? (
+            <p className="tap-status" data-testid="tap-status">
+              Jadwal dari ketukanmu
+              <button
+                className="link-btn"
+                onClick={() => {
+                  const { sync: _drop, ...rest } = settings;
+                  onSettings(rest);
+                }}
+              >
+                Hapus
+              </button>
+            </p>
+          ) : (
+            <p className="tap-status quiet">Jadwal masih tebakan</p>
+          )}
+        </div>
+
         <div className="play-opts">
           <label className="opt">
             Ketukan per birama
@@ -295,7 +331,7 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
               ))}
             </select>
           </label>
-          <label className="opt">
+          <label className="opt" title={settings.sync ? 'Hanya untuk bagian yang belum diketuk' : undefined}>
             Birama per baris
             <select
               value={settings.barsPerLine}
@@ -466,6 +502,17 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
         <div className="count-in" aria-live="assertive">
           <span key={countIn}>{countIn}</span>
         </div>
+      )}
+      {tapping && (
+        <TapSession
+          song={song}
+          beatsPerBar={settings.beatsPerBar}
+          onClose={() => setTapping(false)}
+          onApply={(sync) => {
+            onSettings({ ...settings, sync, bpm: sync.bpm, beatsPerBar: sync.beatsPerBar });
+            setTapping(false);
+          }}
+        />
       )}
       {stage && (
         <p className="stage-hint">

@@ -47,3 +47,70 @@ test('mode Main: hitungan masuk, chord menyala, tempo tersimpan, mode panggung',
   await page.getByRole('button', { name: 'Main', exact: true }).first().click();
   await expect(page.getByTestId('play-bpm')).toHaveText('200');
 });
+
+const settle = (page: import('@playwright/test').Page) =>
+  page.evaluate(() =>
+    Promise.all(
+      document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished),
+    ),
+  );
+
+test('sesi ketuk: tempo dan ketukan per chord dihitung dari ketukan, jadwal tersimpan', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.getByLabel('Pilih PDF').setInputFiles(FIXTURE);
+  await page.getByRole('button', { name: 'Main lagu ini' }).click();
+  await expect(page.getByTestId('tap-status')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Ketuk tempo lagu' }).click();
+  await expect(page.getByRole('dialog', { name: 'Sesi ketuk' })).toBeVisible();
+  await settle(page);
+  await page.screenshot({ path: `${SHOTS}/tahap12-ketuk-pembuka.png` });
+  await page.getByRole('button', { name: 'Mulai mengetuk' }).click();
+  await expect(page.getByTestId('tap-next')).toHaveText('F');
+
+  // Ketukan semu "pemula" pada 120 BPM, meleset sampai 60 ms.
+  const beats = [4, 4, 4, 4, 2, 2, 4, 4, 8, 4];
+  await page.evaluate(async (beats) => {
+    const jit = [0.04, -0.03, 0.06, -0.05, 0.02, -0.04, 0.05, -0.02, 0.03, -0.06];
+    const times = [0];
+    let b = 0;
+    beats.forEach((k, i) => {
+      b += k;
+      times.push(b * 500 + jit[i]! * 1000);
+    });
+    const t0 = performance.now();
+    for (const t of times) {
+      const wait = t0 + t - performance.now();
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    }
+  }, beats);
+  await expect(page.getByTestId('tap-count')).toHaveText('10');
+  await settle(page);
+  await page.screenshot({ path: `${SHOTS}/tahap12-ketuk-jalan.png` });
+
+  await page.keyboard.press('Enter');
+  // Tempo hasil boleh berdesimal kecil karena ketukan meleset.
+  await expect(page.getByTestId('tap-bpm')).toHaveText(/^(119,[5-9]|120(,[0-4])?)$/);
+  const strip = page.getByTestId('tap-strip').locator('li .beats');
+  await expect(strip).toHaveText(beats.map(String));
+  await settle(page);
+  await page.screenshot({ path: `${SHOTS}/tahap12-ketuk-hasil.png` });
+
+  await page.getByRole('button', { name: 'Setengahkan' }).click();
+  await expect(page.getByTestId('tap-bpm')).toHaveText(/^(59,[5-9]|60(,[0-4])?)$/);
+  await page.getByRole('button', { name: 'Setengahkan' }).click();
+  await page.getByRole('button', { name: 'Pakai jadwal ini' }).click();
+
+  await expect(page.getByRole('dialog', { name: 'Sesi ketuk' })).toHaveCount(0);
+  await expect(page.getByTestId('play-bpm')).toHaveText(/^(119,[5-9]|120(,[0-4])?)$/);
+  await expect(page.getByTestId('tap-status')).toContainText('Jadwal dari ketukanmu');
+
+  // Jadwal tersimpan per lagu.
+  await page.reload();
+  await page.getByRole('button', { name: 'Main', exact: true }).first().click();
+  await expect(page.getByTestId('tap-status')).toContainText('Jadwal dari ketukanmu');
+  await page.getByTestId('tap-status').getByRole('button', { name: 'Hapus' }).click();
+  await expect(page.getByTestId('tap-status')).toHaveCount(0);
+});

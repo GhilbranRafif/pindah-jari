@@ -9,6 +9,7 @@ const PATHS = {
   plus: 'M12 5v14M5 12h14',
   prev: 'M5 5h2.5v14H5zM19 5l-10 7 10 7z',
   next: 'M16.5 5H19v14h-2.5zM5 5l10 7-10 7z',
+  tap: 'M12 3v3M5.6 5.6l2.1 2.1M18.4 5.6l-2.1 2.1M12 10.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM4 20h16',
 } as const;
 
 export type IconName = keyof typeof PATHS;

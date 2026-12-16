@@ -91,7 +91,34 @@ describe('buildTimeline dan positionAt', () => {
   });
 });
 
+describe('buildTimeline dengan durasi sesi ketuk', () => {
+  it('chord memakai durasi ketukan; baris tanpa chord berbagi waktu chord terakhir', () => {
+    const tl = buildTimeline(song, S, [4, 4, 6, 2, 8]);
+    expect(tl.chords.map((c) => [c.name, c.startBeat])).toEqual([['G', 0], ['D', 4], ['G', 8], ['D/F#', 14], ['Em', 16]]);
+    expect(tl.lines.map((l) => [l.startBeat, l.beats])).toEqual([[0, 8], [8, 7], [15, 1], [16, 8]]);
+    expect(tl.totalBeats).toBe(24);
+    expect(positionAt(tl, 15.5)).toMatchObject({ line: 2, chord: 3, next: 4, beatsToNext: 0.5 });
+  });
+
+  it('baris yang durasinya belum lengkap memakai jadwal kolom', () => {
+    const tl = buildTimeline(song, S, [4, 4, 6, undefined, undefined]);
+    expect(tl.lines.map((l) => [l.startBeat, l.beats])).toEqual([[0, 8], [8, 8], [16, 8], [24, 8]]);
+    expect(tl.chords.map((c) => c.startBeat)).toEqual([0, 4, 8, 12, 24]);
+  });
+
+  it('indeks chord tetap sama dengan chordOccurrences', () => {
+    const tl = buildTimeline(song, S, [4, 4, 6, 2, 8]);
+    expect(tl.chords.map((c) => c.index)).toEqual(chordOccurrences(song).map((o) => o.index));
+  });
+});
+
 describe('normalizePlay', () => {
+  it('tempo satu desimal dan hasil sesi ketuk disimpan; sesi rusak dibuang', () => {
+    const sync = { taps: [0, 3, 6], bpm: 80.4, beatsPerBar: 4 };
+    expect(normalizePlay({ bpm: 80.44, sync })).toEqual({ ...DEFAULT_PLAY, bpm: 80.4, sync });
+    expect(normalizePlay({ sync: { taps: [0], bpm: 80 } } as never)).toEqual(DEFAULT_PLAY);
+  });
+
   it('data kosong atau rusak kembali ke bawaan, angka dijepit', () => {
     expect(normalizePlay(undefined)).toEqual(DEFAULT_PLAY);
     expect(normalizePlay({ bpm: 999, barsPerLine: Number.NaN, click: false })).toEqual({ ...DEFAULT_PLAY, bpm: 240, click: false });
