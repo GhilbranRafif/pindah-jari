@@ -67,6 +67,15 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
   const lineEls = useRef<(HTMLDivElement | null)[]>([]);
   const playing = status === 'main' || status === 'masuk';
 
+  /** Bagian lagu untuk tombol lompat: baris pertama tiap bagian yang punya isi. */
+  const parts = useMemo(
+    () =>
+      song.sections.flatMap((s, si) => {
+        const line = tl.lines.findIndex((l) => l.section === si);
+        return line < 0 ? [] : [{ section: si, line, label: sectionLabel(s.name) || `Bagian ${si + 1}` }];
+      }),
+    [song, tl],
+  );
   const lineIndexOf = useMemo(() => new Map(tl.lines.map((l, i) => [`${l.section}:${l.line}`, i])), [tl]);
   const chordIndexOf = useMemo(
     () => new Map(tl.chords.map((c) => [c.index, c])),
@@ -120,7 +129,8 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
           }
           if (sb >= fromBeat) countTarget.current = null;
           setBeat(sb);
-          if (sb < fromBeat) {
+          // Hanya selama hitungan masuk; setelah lagu jalan, geser mundur tidak memicu hitungan lagi.
+          if (countTarget.current !== null && sb < fromBeat) {
             setStatus('masuk');
             setCountIn(fromBeat - sb);
           } else setStatus('main');
@@ -171,6 +181,24 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
     [tl, playing, start],
   );
 
+  /**
+   * Geser posisi beberapa ketukan tanpa berhenti, untuk menyamakan gulir dengan lagu yang diputar
+   * (durasi lagu meratakan waktu; intro atau bagian instrumental panjang bisa membuatnya meleset).
+   */
+  const nudge = useCallback(
+    (d: number) => {
+      if (status === 'masuk') return;
+      const clamp = (b: number) => Math.min(tl.totalBeats - 1, Math.max(0, b));
+      if (playing && last.current) {
+        const cur = offset.current + last.current.beat;
+        const target = clamp(cur + d);
+        offset.current += target - cur;
+        setBeat(target);
+      } else setBeat((b) => clamp(Math.floor(Math.max(0, b)) + d));
+    },
+    [status, playing, tl.totalBeats],
+  );
+
   const setBpm = useCallback(
     (next: number) => {
       const s = settingsRef.current;
@@ -212,6 +240,8 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
       if (e.key === ' ') toggle();
       else if (e.key === 'ArrowRight') seekLine(cur + 1);
       else if (e.key === 'ArrowLeft') seekLine(pos.lineProgress > 0.25 || pos.line < 0 ? cur : cur - 1);
+      else if (e.key === ',') nudge(-1);
+      else if (e.key === '.') nudge(1);
       else if (e.key === 'ArrowUp') setBpm(bpmRef.current + 5);
       else if (e.key === 'ArrowDown') setBpm(bpmRef.current - 5);
       else if (e.key === 'p' || e.key === 'P') (stage ? exitStage : enterStage)();
@@ -221,7 +251,7 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggle, seekLine, setBpm, pos.line, pos.lineProgress, stage, enterStage, exitStage]);
+  }, [toggle, seekLine, nudge, setBpm, pos.line, pos.lineProgress, stage, enterStage, exitStage]);
 
   // Gulir halus: posisi pecahan dihitung tiap frame dari ketukan terakhir.
   useEffect(() => {
@@ -251,6 +281,7 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
   const curChord = pos.chord >= 0 ? chordIndexOf.get(pos.chord) : undefined;
   const nextChord = pos.next >= 0 ? chordIndexOf.get(pos.next) : undefined;
   const beatsToNext = Math.ceil(pos.beatsToNext);
+  const curSection = tl.lines[Math.max(0, pos.line)]?.section;
   const total = durationSeconds(tl, bpm);
   const elapsed = (Math.max(0, beat) * 60) / bpm;
   const beatInBar = ((beat % bar) + bar) % bar;
@@ -283,6 +314,16 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
           </button>
           <button className="round-btn" aria-label="Ulang dari awal" onClick={() => (playing ? start(0) : seekLine(0))}>
             <Icon name="restart" size={18} />
+          </button>
+        </div>
+
+        <div className="nudge" role="group" aria-label="Pas-kan dengan lagu">
+          <span className="nudge-label">Pas-kan</span>
+          <button className="ghost-btn sm" aria-label="Mundur satu ketuk" title="Lirik mendahului lagu (tombol ,)" onClick={() => nudge(-1)}>
+            <kbd>,</kbd> Mundur
+          </button>
+          <button className="ghost-btn sm" aria-label="Maju satu ketuk" title="Lirik tertinggal dari lagu (tombol .)" onClick={() => nudge(1)}>
+            Maju <kbd>.</kbd>
           </button>
         </div>
 
@@ -372,6 +413,18 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
       <div className="play-progress" aria-hidden="true">
         <span style={{ transform: `scaleX(${tl.totalBeats ? Math.max(0, beat) / tl.totalBeats : 0})` }} />
       </div>
+
+      <nav className="play-sections" aria-label="Bagian lagu">
+        {parts.map((p) => (
+          <button
+            key={p.section}
+            aria-current={p.section === curSection ? 'true' : undefined}
+            onClick={() => seekLine(p.line)}
+          >
+            {p.label}
+          </button>
+        ))}
+      </nav>
 
       <div className="play-body">
         <div
@@ -476,7 +529,8 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
       {stage && (
         <p className="stage-hint">
           <kbd>Spasi</kbd> main/jeda <kbd>←</kbd>
-          <kbd>→</kbd> baris <kbd>↑</kbd>
+          <kbd>→</kbd> baris <kbd>,</kbd>
+          <kbd>.</kbd> pas-kan <kbd>↑</kbd>
           <kbd>↓</kbd> tempo <kbd>Esc</kbd> keluar
         </p>
       )}

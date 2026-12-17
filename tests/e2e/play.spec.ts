@@ -87,3 +87,38 @@ test('durasi lagu: gulir dari awal sampai akhir sepanjang durasi yang diisi, ter
   await expect(page.getByLabel('Durasi lagu')).toHaveValue('4:00');
   await expect(page.locator('.play-time')).toContainText('/ 4:00');
 });
+
+test('main: lompat ke bagian lagu dan geser sedikit agar pas dengan lagu', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.getByLabel('Pilih PDF').setInputFiles(FIXTURE);
+  await page.getByRole('button', { name: 'Main lagu ini' }).click();
+
+  const parts = page.getByRole('navigation', { name: 'Bagian lagu' }).getByRole('button');
+  await expect(parts.first()).toHaveText('Verse 1');
+  await expect(parts.first()).toHaveAttribute('aria-current', 'true');
+  await parts.filter({ hasText: 'Chorus' }).first().click();
+  await expect(parts.filter({ hasText: 'Chorus' }).first()).toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('.prow.current .plyric')).toHaveText('Pelan saja');
+
+  // Saat main: geser maju/mundur tidak menghentikan lagu dan tidak memicu hitungan masuk lagi.
+  await page.getByLabel('Hitungan masuk').uncheck({ force: true });
+  await page.getByLabel('Tempo (BPM)').fill('60');
+  await page.getByRole('button', { name: 'Main', exact: true }).last().click();
+  await expect(page.locator('.pchord.active')).toHaveText('F', { timeout: 8000 }); // F jatuh di kata "Mr", bukan di awal baris
+  // 60 BPM: satu ketuk = satu detik, jadi waktu berjalan ikut tergeser.
+  const secs = async () => {
+    const [m, sec] = (await page.locator('.play-time span').textContent())!.split(':').map(Number);
+    return m! * 60 + sec!;
+  };
+  const t0 = await secs();
+  for (let i = 0; i < 8; i++) await page.keyboard.press('.');
+  await expect.poll(secs).toBeGreaterThanOrEqual(t0 + 8);
+  const t1 = await secs();
+  for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Mundur satu ketuk' }).click();
+  await expect.poll(secs).toBeLessThanOrEqual(t1 - 4);
+  await expect(page.locator('.count-in')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Jeda' })).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/main-bagian-geser.png` });
+  await page.getByRole('button', { name: 'Jeda' }).click();
+});

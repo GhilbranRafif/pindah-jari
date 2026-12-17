@@ -97,12 +97,13 @@ test('lembar asli bercapo: capo awal ikut lembar, nama chord seperti di lembar, 
   await expect(names).toHaveText(['Em', 'G', 'D', 'A7sus4']);
   // Nada yang terdengar selalu terlihat: lembar capo 2 berarti lagu berbunyi F#m, bukan Em.
   await expect(page.locator('.panel .strip-item .sounding')).toHaveText(['bunyi F#m', 'bunyi A', 'bunyi E', 'bunyi B7sus4']);
-  await expect(page.getByRole('radio', { name: /^Fret 2 seperti lembar/ })).toBeChecked();
+  await expect(page.getByTestId('plan-summary')).toContainText('Capo fret 2 (seperti lembar)');
   await settle(page);
   await page.screenshot({ path: `${SHOTS}/tahap10-capo-lembar.png` });
 
   // Dimainkan tanpa capo: nama chord = bunyi asli (seperti versi tanpa capo di UG).
   // "Tanpa capo" selalu tersedia, seperti tombol capo di UG.
+  await page.getByRole('button', { name: 'Ubah gaya & capo' }).click();
   await page.getByRole('radio', { name: /^Tanpa capo/ }).check();
   await expect(names).toHaveText(['F#m', 'A', 'E', 'B7sus4']);
   await expect(page.locator('.panel .capo-badge')).toHaveCount(0);
@@ -203,8 +204,11 @@ test('teks dengan "Capo: 2nd fret": capo lembar terbaca otomatis, hanya ada satu
   await page.getByRole('button', { name: 'Simpan lagu' }).click();
 
   await expect(page.getByTestId('sheet-capo')).toContainText('Lembar: capo 2');
-  await expect(page.locator('select:visible')).toHaveCount(1); // hanya "Capo lain"; tidak ada pilihan capo kedua di samping judul
+  await expect(page.locator('select:visible')).toHaveCount(0); // tidak ada pilihan capo kedua di samping judul
+  await expect(page.getByTestId('plan-summary')).toContainText('Capo fret 2 (seperti lembar)');
+  await page.getByRole('button', { name: 'Ubah gaya & capo' }).click();
   await expect(page.getByRole('radio', { name: /^Fret 2 seperti lembar/ })).toBeChecked();
+  await expect(page.locator('select:visible')).toHaveCount(1); // hanya "Capo lain"
   await expect(page.locator('.panel .strip-item .chordname')).toHaveText(['E', 'A', 'B']);
   await expect(page.locator('.panel .strip-item .sounding')).toHaveText(['bunyi F#', 'bunyi B', 'bunyi C#']);
   await expect(page.locator('.lyric').first()).toHaveText('kata kata kata');

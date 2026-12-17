@@ -109,6 +109,7 @@ test('lagu UG bercapo terbuka dengan capo yang sama dan chord bunyi asli', async
   await expect(app.locator('.panel .strip-item .sounding')).toHaveText(['bunyi Bm', 'bunyi G', 'bunyi D', 'bunyi A']);
   await expect(app.locator('.panel .capo-badge')).toHaveText('Capo 2');
   // Tanpa capo: bunyi asli Bm G D A.
+  await app.getByRole('button', { name: 'Ubah gaya & capo' }).click();
   await app.getByRole('radio', { name: /^Tanpa capo/ }).check();
   await expect(app.locator('.strip-item .chordname')).toHaveText(['Bm', 'G', 'D', 'A']);
 });

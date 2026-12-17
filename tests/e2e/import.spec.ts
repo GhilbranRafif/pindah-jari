@@ -114,11 +114,17 @@ test.describe('dengan fixture Pelan Saja', () => {
 
   test('preset dan capo mengubah bentuk; pilihan tersimpan setelah muat ulang', async ({ page }) => {
     await importFixture(page);
+    // Gaya dan capo ringkas satu baris sampai dibuka.
+    await expect(page.getByTestId('plan-summary')).toContainText('Efisien');
+    await expect(page.getByRole('radio', { name: /^Suara penuh/ })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Ubah gaya & capo' }).click();
     await page.getByRole('radio', { name: /^Suara penuh/ }).check();
     await expect(panel(page).getByRole('img', { name: 'Bentuk F: 133211' })).toBeVisible();
 
     await page.getByRole('radio', { name: /^Efisien/ }).check();
     await page.getByRole('radio', { name: /^Fret 3/ }).check();
+    await page.getByRole('button', { name: 'Selesai' }).click();
+    await expect(page.getByTestId('plan-summary')).toContainText('Capo fret 3');
     // Dengan capo, nama chord ditulis sesuai bentuk yang ditekan (bunyi F = bentuk D di capo 3).
     await expect(panel(page).locator('.capo-badge')).toHaveText('Capo 3');
     await expect(panel(page).getByRole('img', { name: 'Bentuk D: xx0232' })).toBeVisible();

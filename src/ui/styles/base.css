@@ -232,6 +232,14 @@ kbd {
 
 /* bilah gaya & capo */
 .controls-bar { display: flex; flex-wrap: wrap; gap: 16px 30px; align-items: flex-end; margin-bottom: 22px; animation: rise 500ms 60ms var(--ease-out) both; }
+.done-btn { align-self: flex-end; }
+.plan-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 22px; font-size: 14px; }
+.plan-summary .chip {
+  padding: 4px 12px; border-radius: 999px; background: var(--board); border: 1px solid var(--board-line);
+  color: var(--bone); font-weight: 600;
+}
+.plan-summary .hint { color: var(--flame); font-size: 13px; }
+.plan-summary .link-btn { font-size: 14px; margin-left: 4px; }
 .seg { border: none; padding: 0; margin: 0; display: flex; gap: 6px; align-items: stretch; }
 .seg legend { font-size: 13px; font-weight: 600; color: var(--bone-dim); padding: 0; margin-bottom: 6px; }
 .seg label {
@@ -436,7 +444,7 @@ kbd {
 
 /* ================= Mode Main ================= */
 .play {
-  display: grid; grid-template-rows: auto auto minmax(0, 1fr);
+  display: grid; grid-template-rows: auto auto auto minmax(0, 1fr);
   height: calc(100vh - 64px); background: transparent; animation: fade 300ms;
 }
 .play-bar {
@@ -484,6 +492,21 @@ kbd {
 .switch input:checked + span::after { transform: translateX(14px); background: #1a0d05; }
 .switch input:focus-visible + span { outline: 2px solid var(--flame); outline-offset: 2px; }
 .stage-btn { padding: 8px 14px; }
+.nudge { display: flex; align-items: center; gap: 6px; }
+.nudge-label { font-size: 12px; font-weight: 700; color: var(--bone-dim); margin-right: 2px; }
+.ghost-btn.sm { padding: 5px 10px; font-size: 13px; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px; }
+.ghost-btn.sm kbd { font-size: 11px; padding: 0 5px; }
+.play-sections {
+  display: flex; gap: 6px; padding: 8px 32px; overflow-x: auto; border-bottom: 1px solid var(--board-line);
+  scrollbar-width: thin;
+}
+.play-sections button {
+  flex: none; padding: 4px 12px; border-radius: 999px; cursor: pointer; font-size: 13px; font-weight: 600;
+  background: none; border: 1px solid var(--board-line); color: var(--bone-dim);
+  transition: border-color 160ms, color 160ms, background-color 160ms;
+}
+.play-sections button:hover { border-color: var(--flame); color: var(--flame); }
+.play-sections button[aria-current='true'] { background: rgb(255 138 61 / 0.14); border-color: var(--flame); color: var(--flame); }
 
 .play-progress { height: 3px; background: var(--board); overflow: hidden; }
 .play-progress span {
@@ -565,6 +588,7 @@ kbd {
 /* mode panggung: layar penuh, huruf besar, kontrol tersembunyi */
 .play.stage { position: fixed; inset: 0; z-index: 30; height: 100vh; background: var(--rosewood); }
 .play.stage .play-bar { display: none; }
+.play.stage .play-sections { display: none; }
 .play.stage .play-progress { height: 4px; }
 .play.stage .play-body { grid-template-columns: minmax(0, 1fr) 460px; }
 .play.stage .play-scroller { padding: 0 72px; --fs-max: 48px; }

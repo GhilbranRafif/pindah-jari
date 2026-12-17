@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { CapoSuggestion, PlanOptions, SongPlan } from '../../core/optimizer/plan';
 import { PRESET_LABELS, type PresetId } from '../../core/optimizer/weights';
 import { useChordNames } from '../chordName';
@@ -36,7 +37,36 @@ function capoChoices(all: CapoSuggestion[], sheetCapo: number): CapoSuggestion[]
   return picked.sort((a, b) => (a.capo === sheetCapo ? -1 : b.capo === sheetCapo ? 1 : a.capo - b.capo));
 }
 
-export function PlanControls({ options, suggestions: all, sheetCapo, onChange }: Props) {
+function capoText(capo: number, sheetCapo: number): string {
+  return `${capo === 0 ? 'Tanpa capo' : `Capo fret ${capo}`}${capo === sheetCapo ? ' (seperti lembar)' : ''}`;
+}
+
+/** Gaya dan capo: ringkas satu baris (lirik naik ke atas), dibuka saat ingin diubah. */
+export function PlanControls(props: Props) {
+  const [open, setOpen] = useState(false);
+  const { options, suggestions: all, sheetCapo } = props;
+  if (open) return <PlanControlsFull {...props} onDone={() => setOpen(false)} />;
+  const lighter = all.find((s) => s.capo !== options.capo && s.saving > 0.05);
+  const current = all.find((s) => s.capo === options.capo);
+  const better = lighter && (!current || lighter.plan.total < current.plan.total) ? lighter : undefined;
+  return (
+    <div className="plan-summary" data-testid="plan-summary">
+      <span className="chip">{PRESET_LABELS[options.preset]}</span>
+      <span className="chip">{capoText(options.capo, sheetCapo)}</span>
+      {options.barreChallenge && <span className="chip">Tantangan barre</span>}
+      {better && (
+        <span className="hint">
+          lebih ringan: {better.capo === 0 ? 'tanpa capo' : `capo fret ${better.capo}`}
+        </span>
+      )}
+      <button className="link-btn" onClick={() => setOpen(true)}>
+        Ubah gaya & capo
+      </button>
+    </div>
+  );
+}
+
+function PlanControlsFull({ options, suggestions: all, sheetCapo, onChange, onDone }: Props & { onDone: () => void }) {
   const suggestions = capoChoices(all, sheetCapo);
   const inSuggestions = suggestions.some((s) => s.capo === options.capo);
   return (
@@ -91,6 +121,9 @@ export function PlanControls({ options, suggestions: all, sheetCapo, onChange }:
           ))}
         </select>
       </fieldset>
+      <button className="ghost-btn sm done-btn" onClick={onDone}>
+        Selesai
+      </button>
     </div>
   );
 }
