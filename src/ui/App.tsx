@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_OPTIONS, planSong, suggestCapos, type PlanOptions } from '../core/optimizer/plan';
 import { chordOccurrences, chordSequence, uniqueChords, withSourceCapo, type Song } from '../core/parser';
-import { normalizePlay, type PlaySettings } from '../core/play/timeline';
+import { normalizePlay, type PlaySettings } from '../core/play/autoscroll';
 import { sourceKey } from '../storage/sourceKey';
 import { deleteSong, getSong, listSongMeta, newId, saveSong, songMeta, type SongMeta, type SongSource, type StoredSong } from '../storage/db';
 import { LibraryView } from './library/LibraryView';

@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Metronome } from '../../audio/metronome';
 import type { SongPlan } from '../../core/optimizer/plan';
 import { uniqueChords, type Song } from '../../core/parser';
 import {
-  BPM_MAX, BPM_MIN, buildTimeline, DURATION_MAX, DURATION_MIN, durationSeconds, parseDuration, playBpm, positionAt,
+  BASE_PX_PER_SEC, clampSpeed, DURATION_MAX, DURATION_MIN, effectiveSpeed, parseDuration, pxPerSecond, SPEED_STEP,
   type PlaySettings,
-} from '../../core/play/timeline';
+} from '../../core/play/autoscroll';
 import { useChordName } from '../chordName';
 import { Icon } from '../components/Icon';
 import { ShapeStrip } from '../components/PlanControls';
@@ -18,73 +17,34 @@ interface Props {
   onSettings: (s: PlaySettings) => void;
 }
 
-type Status = 'siap' | 'masuk' | 'main' | 'jeda' | 'selesai';
-
 function mmss(sec: number): string {
   const s = Math.max(0, Math.round(sec));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-function fmtBpm(bpm: number): string {
-  return Number.isInteger(bpm) ? String(bpm) : bpm.toFixed(1).replace('.', ',');
-}
+const fmtSpeed = (v: number) => `${v.toFixed(1).replace('.', ',')}×`;
 
 function isTyping(t: EventTarget | null): boolean {
   return t instanceof HTMLElement && !!t.closest('input, select, textarea, dialog');
 }
 
-/** Mode Main: lirik bergulir mengikuti tempo, chord menyala tepat waktu, mode panggung. */
+/**
+ * Mode Main = autoscroll seperti Ultimate Guitar: lembar bergulir terus dengan kecepatan tetap,
+ * tanpa hitungan masuk, tanpa sorotan per chord. Pengguna bebas menggulir sendiri kapan saja;
+ * gulir otomatis melanjutkan dari posisi itu.
+ */
 export function PlayView({ song, plan, settings, onSettings }: Props) {
-  const tl = useMemo(
-    () => buildTimeline(song, settings),
-    [song, settings.beatsPerBar, settings.barsPerLine], // eslint-disable-line react-hooks/exhaustive-deps
-  );
   const nm = useChordName();
   const order = useMemo(() => uniqueChords(song), [song]);
-  /** Tempo yang dipakai: dari durasi lagu bila diisi, kalau tidak dari BPM. */
-  const bpm = playBpm(tl, settings);
-  const bpmRef = useRef(bpm);
-  bpmRef.current = bpm;
-  const [beat, setBeat] = useState(0);
-  const [status, setStatus] = useState<Status>('siap');
-  const [countIn, setCountIn] = useState(0);
+  const [playing, setPlaying] = useState(false);
   const [stage, setStage] = useState(false);
-
-  const settingsRef = useRef(settings);
-  settingsRef.current = settings;
-  const metro = useRef<Metronome | null>(null);
-  const offset = useRef(0);
-  const last = useRef<{ beat: number; at: number; bpm: number } | null>(null);
-  /**
-   * Ketukan tujuan selama hitungan masuk. Tampilan (baris aktif, gulir, chord) sudah
-   * berada di tujuan sejak hitungan mulai, bukan di birama sebelumnya; tanpa ini
-   * panah kanan berulang saat main selalu kembali ke baris yang sama.
-   */
-  const countTarget = useRef<number | null>(null);
-  const shownBeat = (b: number) => (countTarget.current === null ? b : Math.max(b, countTarget.current));
+  const [distance, setDistance] = useState(0);
+  const [scrollTop, setScrollTop] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
-  const lineEls = useRef<(HTMLDivElement | null)[]>([]);
-  const playing = status === 'main' || status === 'masuk';
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
 
-  /** Bagian lagu untuk tombol lompat: baris pertama tiap bagian yang punya isi. */
-  const parts = useMemo(
-    () =>
-      song.sections.flatMap((s, si) => {
-        const line = tl.lines.findIndex((l) => l.section === si);
-        return line < 0 ? [] : [{ section: si, line, label: sectionLabel(s.name) || `Bagian ${si + 1}` }];
-      }),
-    [song, tl],
-  );
-  const lineIndexOf = useMemo(() => new Map(tl.lines.map((l, i) => [`${l.section}:${l.line}`, i])), [tl]);
-  const chordIndexOf = useMemo(
-    () => new Map(tl.chords.map((c) => [c.index, c])),
-    [tl],
-  );
-  const shown = shownBeat(beat);
-  const rawPos = positionAt(tl, shown);
-  // Hitung mundur ke chord berikutnya tetap termasuk sisa hitungan masuk.
-  const pos = { ...rawPos, beatsToNext: rawPos.beatsToNext + (shown - beat) };
   // Kolom terlebar di lagu: ukuran huruf diperkecil agar baris tidak terpotong.
   const maxCh = useMemo(
     () =>
@@ -94,122 +54,75 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
       ),
     [song],
   );
-  const bar = settings.beatsPerBar;
+  const hasLines = song.sections.some((s) => s.lines.length > 0);
 
-  const stop = useCallback(() => {
-    metro.current?.stop();
-    void metro.current?.close();
-    metro.current = null;
-    last.current = null;
-    countTarget.current = null;
-  }, []);
-
-  const start = useCallback(
-    (fromBeat: number) => {
-      stop();
-      const s = settingsRef.current;
-      const countBeats = s.countIn ? s.beatsPerBar : 0;
-      offset.current = fromBeat - countBeats;
-      countTarget.current = countBeats > 0 ? fromBeat : null;
-      setBeat(fromBeat - countBeats);
-      setStatus(countBeats > 0 ? 'masuk' : 'main');
-      setCountIn(countBeats);
-      const m = new Metronome({
-        bpmAt: () => bpmRef.current,
-        beatsPerBar: s.beatsPerBar,
-        sound: () => settingsRef.current.click,
-        onBeat: (b) => {
-          last.current = { beat: b.beat, at: performance.now(), bpm: b.bpm };
-          const sb = offset.current + b.beat;
-          if (sb >= tl.totalBeats) {
-            stop();
-            setBeat(tl.totalBeats);
-            setStatus('selesai');
-            return;
-          }
-          if (sb >= fromBeat) countTarget.current = null;
-          setBeat(sb);
-          // Hanya selama hitungan masuk; setelah lagu jalan, geser mundur tidak memicu hitungan lagi.
-          if (countTarget.current !== null && sb < fromBeat) {
-            setStatus('masuk');
-            setCountIn(fromBeat - sb);
-          } else setStatus('main');
-        },
-      });
-      metro.current = m;
-      void m.start();
-    },
-    [stop, tl.totalBeats],
-  );
-
-  useEffect(() => stop, [stop]);
-
-  // Pengaturan birama berubah: jadwal berubah, hentikan dan mulai dari awal baris.
+  /** Jarak gulir total; berubah saat ukuran layar atau mode panggung berubah. */
   useEffect(() => {
-    stop();
-    setStatus((st) => (st === 'siap' ? st : 'jeda'));
-    setBeat(0);
-  }, [tl, stop]);
+    const sc = scrollerRef.current;
+    if (!sc) return;
+    const measure = () => setDistance(Math.max(0, sc.scrollHeight - sc.clientHeight));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(sc);
+    if (sc.firstElementChild) ro.observe(sc.firstElementChild);
+    return () => ro.disconnect();
+  }, [stage, song]);
 
-  const barStart = (b: number) => Math.max(0, Math.floor(Math.max(0, b) / bar) * bar);
+  // Gulir otomatis. Posisi pecahan disimpan sendiri (scrollTop dibulatkan browser); bila pengguna
+  // menggulir sendiri, posisi itu yang dipakai sebagai titik lanjut.
+  useEffect(() => {
+    if (!playing) return;
+    const sc = scrollerRef.current;
+    if (!sc) return;
+    let raf = 0;
+    let prev = performance.now();
+    let y = sc.scrollTop;
+    const frame = (now: number) => {
+      const dt = Math.min(0.1, Math.max(0, now - prev) / 1000);
+      prev = now;
+      if (Math.abs(sc.scrollTop - y) > 2) y = sc.scrollTop;
+      const max = sc.scrollHeight - sc.clientHeight;
+      y = Math.min(max, y + pxPerSecond(settingsRef.current, max) * dt);
+      sc.scrollTop = y;
+      if (y >= max - 0.5) {
+        setPlaying(false);
+        return;
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [playing]);
 
   const toggle = useCallback(() => {
-    if (playing) {
-      stop();
-      setStatus('jeda');
-      setBeat((b) => Math.max(0, b));
-      return;
-    }
-    start(status === 'selesai' ? 0 : barStart(beat));
-  }, [playing, status, beat, start, stop]); // eslint-disable-line react-hooks/exhaustive-deps
+    const sc = scrollerRef.current;
+    if (!playing && sc && sc.scrollTop >= sc.scrollHeight - sc.clientHeight - 1) sc.scrollTop = 0;
+    setPlaying((p) => !p);
+  }, [playing]);
 
-  const seekLine = useCallback(
-    (lineIdx: number) => {
-      const l = tl.lines[Math.min(tl.lines.length - 1, Math.max(0, lineIdx))];
-      if (!l) return;
-      // Baris tanpa chord dari sesi ketuk bisa mulai di tengah ketukan.
-      const at = Math.floor(l.startBeat);
-      if (playing) start(at);
-      else {
-        setBeat(at);
-        setStatus((st) => (st === 'selesai' ? 'jeda' : st));
-        const el = lineEls.current[tl.lines.indexOf(l)];
-        const sc = scrollerRef.current;
-        if (el && sc) sc.scrollTo({ top: el.offsetTop - sc.clientHeight * 0.4, behavior: 'smooth' });
-      }
-    },
-    [tl, playing, start],
-  );
+  const toTop = useCallback(() => {
+    scrollerRef.current?.scrollTo({ top: 0 });
+  }, []);
 
-  /**
-   * Geser posisi beberapa ketukan tanpa berhenti, untuk menyamakan gulir dengan lagu yang diputar
-   * (durasi lagu meratakan waktu; intro atau bagian instrumental panjang bisa membuatnya meleset).
-   */
-  const nudge = useCallback(
-    (d: number) => {
-      if (status === 'masuk') return;
-      const clamp = (b: number) => Math.min(tl.totalBeats - 1, Math.max(0, b));
-      if (playing && last.current) {
-        const cur = offset.current + last.current.beat;
-        const target = clamp(cur + d);
-        offset.current += target - cur;
-        setBeat(target);
-      } else setBeat((b) => clamp(Math.floor(Math.max(0, b)) + d));
-    },
-    [status, playing, tl.totalBeats],
-  );
-
-  const setBpm = useCallback(
+  const speed = effectiveSpeed(settings, distance);
+  const setSpeed = useCallback(
     (next: number) => {
       const s = settingsRef.current;
-      if (s.duration) {
-        // Durasi diisi: tombol tempo memendekkan/memanjangkan durasi.
-        const d = Math.round((tl.totalBeats * 60) / Math.max(1, next));
+      const v = clampSpeed(next);
+      if (s.duration && distance > 0) {
+        // Durasi diisi: kecepatan diturunkan dari durasi, jadi tombol kecepatan mengubah durasi.
+        const d = Math.round(distance / (v * BASE_PX_PER_SEC));
         onSettings({ ...s, duration: Math.min(DURATION_MAX, Math.max(DURATION_MIN, d)) });
-      } else onSettings({ ...s, bpm: Math.min(BPM_MAX, Math.max(BPM_MIN, Math.round(next * 10) / 10)) });
+      } else onSettings({ ...s, speed: v });
     },
-    [onSettings, tl.totalBeats],
+    [onSettings, distance],
   );
+
+  const jumpTo = useCallback((section: number) => {
+    const sc = scrollerRef.current;
+    const el = sc?.querySelector<HTMLElement>(`[data-section="${section}"]`);
+    if (sc && el) sc.scrollTo({ top: el.offsetTop - 12 });
+  }, []);
 
   const enterStage = useCallback(async () => {
     setStage(true);
@@ -232,18 +145,13 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
     return () => document.removeEventListener('fullscreenchange', on);
   }, []);
 
-  // Keyboard: spasi main/jeda, panah kiri/kanan pindah baris, atas/bawah tempo, P panggung.
+  // Keyboard: spasi main/jeda, - dan + kecepatan, P panggung, Esc keluar.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isTyping(e.target)) return;
-      const cur = Math.max(0, pos.line);
       if (e.key === ' ') toggle();
-      else if (e.key === 'ArrowRight') seekLine(cur + 1);
-      else if (e.key === 'ArrowLeft') seekLine(pos.lineProgress > 0.25 || pos.line < 0 ? cur : cur - 1);
-      else if (e.key === ',') nudge(-1);
-      else if (e.key === '.') nudge(1);
-      else if (e.key === 'ArrowUp') setBpm(bpmRef.current + 5);
-      else if (e.key === 'ArrowDown') setBpm(bpmRef.current - 5);
+      else if (e.key === '-' || e.key === '_') setSpeed(speed - SPEED_STEP);
+      else if (e.key === '+' || e.key === '=') setSpeed(speed + SPEED_STEP);
       else if (e.key === 'p' || e.key === 'P') (stage ? exitStage : enterStage)();
       else if (e.key === 'Escape' && stage) exitStage();
       else return;
@@ -251,42 +159,9 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggle, seekLine, nudge, setBpm, pos.line, pos.lineProgress, stage, enterStage, exitStage]);
+  }, [toggle, setSpeed, speed, stage, enterStage, exitStage]);
 
-  // Gulir halus: posisi pecahan dihitung tiap frame dari ketukan terakhir.
-  useEffect(() => {
-    if (!playing) return;
-    let raf = 0;
-    const frame = () => {
-      raf = requestAnimationFrame(frame);
-      const l = last.current;
-      const sc = scrollerRef.current;
-      if (!l || !sc) return;
-      const frac = Math.min(1, (performance.now() - l.at) / (60000 / l.bpm));
-      const p = positionAt(tl, shownBeat(offset.current + l.beat + frac));
-      const idx = Math.max(0, p.line);
-      const el = lineEls.current[idx];
-      if (!el) return;
-      const nextEl = lineEls.current[idx + 1];
-      const y0 = el.offsetTop + el.offsetHeight / 2;
-      const y1 = nextEl ? nextEl.offsetTop + nextEl.offsetHeight / 2 : y0;
-      const y = p.line < 0 ? y0 : y0 + (y1 - y0) * p.lineProgress;
-      sc.scrollTop = y - sc.clientHeight * 0.42;
-      el.style.setProperty('--p', String(p.line < 0 ? 0 : p.lineProgress));
-    };
-    raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, [playing, tl]);
-
-  const curChord = pos.chord >= 0 ? chordIndexOf.get(pos.chord) : undefined;
-  const nextChord = pos.next >= 0 ? chordIndexOf.get(pos.next) : undefined;
-  const beatsToNext = Math.ceil(pos.beatsToNext);
-  const curSection = tl.lines[Math.max(0, pos.line)]?.section;
-  const total = durationSeconds(tl, bpm);
-  const elapsed = (Math.max(0, beat) * 60) / bpm;
-  const beatInBar = ((beat % bar) + bar) % bar;
-
-  if (tl.lines.length === 0) {
+  if (!hasLines) {
     return (
       <main className="play empty-play">
         <p className="quiet">Lagu ini tidak memuat lirik atau chord untuk dimainkan.</p>
@@ -294,115 +169,45 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
     );
   }
 
+  const parts = song.sections.flatMap((s, si) =>
+    s.lines.length > 0 ? [{ section: si, label: sectionLabel(s.name) || `Bagian ${si + 1}` }] : [],
+  );
+
   return (
-    <div ref={rootRef} className={`play${stage ? ' stage' : ''}`} data-status={status}>
+    <div ref={rootRef} className={`play${stage ? ' stage' : ''}`} data-playing={playing}>
       <header className="play-bar">
         <div className="play-title">
           <h1>{song.title || 'Tanpa judul'}</h1>
           {song.artist && <p className="artist">{song.artist}</p>}
         </div>
 
-        <div className="transport" role="group" aria-label="Kendali main">
-          <button className="round-btn" aria-label="Baris sebelumnya" onClick={() => seekLine(Math.max(0, pos.line) - 1)}>
-            <Icon name="prev" size={18} />
-          </button>
+        <div className="transport" role="group" aria-label="Gulir otomatis">
           <button className={`play-btn${playing ? ' on' : ''}`} aria-label={playing ? 'Jeda' : 'Main'} onClick={toggle}>
-            <Icon name={playing ? 'pause' : 'play'} size={30} />
+            <Icon name={playing ? 'pause' : 'play'} size={28} />
           </button>
-          <button className="round-btn" aria-label="Baris berikutnya" onClick={() => seekLine(Math.max(0, pos.line) + 1)}>
-            <Icon name="next" size={18} />
-          </button>
-          <button className="round-btn" aria-label="Ulang dari awal" onClick={() => (playing ? start(0) : seekLine(0))}>
+          <button className="round-btn" aria-label="Kembali ke atas" title="Kembali ke atas" onClick={toTop}>
             <Icon name="restart" size={18} />
           </button>
         </div>
 
-        <div className="nudge" role="group" aria-label="Pas-kan dengan lagu">
-          <span className="nudge-label">Pas-kan</span>
-          <button className="ghost-btn sm" aria-label="Mundur satu ketuk" title="Lirik mendahului lagu (tombol ,)" onClick={() => nudge(-1)}>
-            <kbd>,</kbd> Mundur
-          </button>
-          <button className="ghost-btn sm" aria-label="Maju satu ketuk" title="Lirik tertinggal dari lagu (tombol .)" onClick={() => nudge(1)}>
-            Maju <kbd>.</kbd>
-          </button>
-        </div>
-
-        <div className="tempo" role="group" aria-label="Tempo">
-          <button className="round-btn sm" aria-label="Pelankan 5 BPM" onClick={() => setBpm(settings.bpm - 5)}>
+        <div className="speed" role="group" aria-label="Kecepatan gulir">
+          <span className="speed-label">Kecepatan</span>
+          <button className="round-btn sm" aria-label="Pelankan" onClick={() => setSpeed(speed - SPEED_STEP)}>
             <Icon name="minus" size={16} />
           </button>
-          <div className="bpm">
-            <span className="bpm-num" data-testid="play-bpm">
-              {fmtBpm(Math.round(bpm * 10) / 10)}
-            </span>
-            <span className="bpm-unit">BPM</span>
-          </div>
-          <button className="round-btn sm" aria-label="Cepatkan 5 BPM" onClick={() => setBpm(settings.bpm + 5)}>
+          <span className="speed-num" data-testid="play-speed">
+            {fmtSpeed(speed)}
+          </span>
+          <button className="round-btn sm" aria-label="Cepatkan" onClick={() => setSpeed(speed + SPEED_STEP)}>
             <Icon name="plus" size={16} />
           </button>
-          <input
-            type="range"
-            className="bpm-range"
-            aria-label="Tempo (BPM)"
-            min={BPM_MIN}
-            max={BPM_MAX}
-            value={Math.round(bpm)}
-            onChange={(e) => setBpm(Number(e.target.value))}
-          />
         </div>
 
         <DurationField
           key={settings.duration ?? 'kosong'}
           duration={settings.duration}
-          total={total}
-          onChange={(duration) => {
-            const { duration: _drop, ...rest } = settings;
-            onSettings(duration ? { ...rest, duration } : rest);
-          }}
+          onChange={(duration) => onSettings(duration ? { ...settings, duration } : { speed: settings.speed })}
         />
-
-        <div className="play-opts">
-          <label className="opt">
-            Ketukan per birama
-            <select
-              value={settings.beatsPerBar}
-              onChange={(e) => onSettings({ ...settings, beatsPerBar: Number(e.target.value) })}
-            >
-              {[2, 3, 4, 6].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="opt">
-            Birama per baris
-            <select
-              value={settings.barsPerLine}
-              onChange={(e) => onSettings({ ...settings, barsPerLine: Number(e.target.value) })}
-            >
-              {[1, 2, 3, 4].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="switch">
-            <input type="checkbox" checked={settings.click} onChange={(e) => onSettings({ ...settings, click: e.target.checked })} />
-            <span aria-hidden="true" />
-            Klik metronom
-          </label>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.countIn}
-              onChange={(e) => onSettings({ ...settings, countIn: e.target.checked })}
-            />
-            <span aria-hidden="true" />
-            Hitungan masuk
-          </label>
-        </div>
 
         <button className="ghost-btn stage-btn" onClick={stage ? exitStage : () => void enterStage()}>
           <Icon name={stage ? 'exit' : 'stage'} size={18} />
@@ -410,136 +215,78 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
         </button>
       </header>
 
-      <div className="play-progress" aria-hidden="true">
-        <span style={{ transform: `scaleX(${tl.totalBeats ? Math.max(0, beat) / tl.totalBeats : 0})` }} />
-      </div>
-
-      <nav className="play-sections" aria-label="Bagian lagu">
-        {parts.map((p) => (
-          <button
-            key={p.section}
-            aria-current={p.section === curSection ? 'true' : undefined}
-            onClick={() => seekLine(p.line)}
-          >
-            {p.label}
-          </button>
-        ))}
-      </nav>
+      {parts.length > 1 && (
+        <nav className="play-sections" aria-label="Bagian lagu">
+          {parts.map((p) => (
+            <button key={p.section} onClick={() => jumpTo(p.section)}>
+              {p.label}
+            </button>
+          ))}
+        </nav>
+      )}
 
       <div className="play-body">
         <div
           className="play-scroller"
           ref={scrollerRef}
-          aria-label="Lirik berjalan"
+          tabIndex={0}
+          aria-label="Lirik"
+          onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
           style={{ '--maxch': maxCh } as CSSProperties}
         >
-          <div className="play-pad" />
-          {song.sections.map((s, si) => (
-            <section key={si} className="play-part">
-              {s.name && <h3>{sectionLabel(s.name)}</h3>}
-              {s.lines.map((l, li) => {
-                const idx = lineIndexOf.get(`${si}:${li}`);
-                if (idx === undefined) return null;
-                const state = idx === Math.max(0, pos.line) ? ' current' : idx < pos.line ? ' past' : '';
-                const ci = tl.chords.findIndex((c) => c.section === si && c.line === li);
-                return (
-                  <div
-                    key={li}
-                    ref={(el) => {
-                      lineEls.current[idx] = el;
-                    }}
-                    className={`prow${state}`}
-                    onClick={() => seekLine(idx)}
-                  >
-                    {l.chords.length > 0 && (
-                      <div
-                        className="pchords"
-                        style={{ width: `${Math.max(l.lyric.length, ...l.chords.map((c) => c.col + c.name.length))}ch` }}
-                      >
-                        {l.chords.map((c, k) => {
-                          const g = tl.chords[ci + k]!.index;
-                          const cls = g === pos.chord ? ' active' : g === pos.next && pos.beatsToNext <= 2 ? ' soon' : '';
-                          return (
+          <div className="play-sheet">
+            {song.sections.map((s, si) =>
+              s.lines.length === 0 ? null : (
+                <section key={si} className="play-part" data-section={si}>
+                  {s.name && <h3>{sectionLabel(s.name)}</h3>}
+                  {s.lines.map((l, li) => (
+                    <div key={li} className="prow">
+                      {l.chords.length > 0 && (
+                        <div className="pchords">
+                          {l.chords.map((c, k) => (
                             <span
                               key={k}
-                              className={`pchord${cls}${plan.shapes.has(c.name) ? '' : ' unverified'}`}
+                              className={`pchord${plan.shapes.has(c.name) ? '' : ' unverified'}`}
                               style={{ left: `${c.col}ch` }}
                             >
                               {nm(c.name)}
                             </span>
-                          );
-                        })}
-                      </div>
-                    )}
-                    {l.lyric.trim() ? <p className="plyric">{l.lyric}</p> : <p className="plyric inst">instrumental</p>}
-                    <span className="playhead" aria-hidden="true" />
-                  </div>
-                );
-              })}
-            </section>
-          ))}
-          <div className="play-pad end">
-            {status === 'selesai' && (
-              <p className="done">
-                Selesai. Tekan <kbd>Spasi</kbd> untuk main lagi.
-              </p>
+                          ))}
+                        </div>
+                      )}
+                      {l.lyric.trim() && <p className="plyric">{l.lyric}</p>}
+                    </div>
+                  ))}
+                </section>
+              ),
             )}
+            <div className="play-pad" />
           </div>
         </div>
 
-        <aside className="play-side" aria-label="Chord main">
-          <div className="beat-dots" aria-hidden="true">
-            {Array.from({ length: bar }, (_, i) => (
-              <span key={`${i}-${playing ? beat : 'x'}`} className={playing && i === beatInBar ? 'on' : undefined} />
-            ))}
-          </div>
-
-          <p className="play-next-line" aria-label="Chord berikutnya">
-            {nextChord ? (
-              <>
-                <span className="label">Berikutnya</span>
-                <span className="chordname">{nm(nextChord.name)}</span>
-                <span className={`countdown${beatsToNext <= 1 ? ' hot' : ''}`} data-testid="countdown">
-                  {beatsToNext} ketuk
-                </span>
-              </>
-            ) : (
-              <span className="label">Chord terakhir</span>
-            )}
-          </p>
-          <ShapeStrip
-            plan={plan}
-            order={order}
-            size="md"
-            active={curChord?.name}
-            next={nextChord && nextChord.name !== curChord?.name && beatsToNext <= 2 ? nextChord.name : undefined}
-          />
-
-          <p className="play-time" aria-label="Waktu">
-            <span>{mmss(elapsed)}</span> / {mmss(total)}
-          </p>
+        <aside className="play-side" aria-label="Bentuk chord">
+          <p className="label">Chord lagu ini</p>
+          <ShapeStrip plan={plan} order={order} size="md" />
+          {settings.duration && distance > 0 && (
+            <p className="play-time" aria-label="Waktu">
+              <span>{mmss((scrollTop / distance) * settings.duration)}</span> / {mmss(settings.duration)}
+            </p>
+          )}
         </aside>
       </div>
 
-      {status === 'masuk' && (
-        <div className="count-in" aria-live="assertive">
-          <span key={countIn}>{countIn}</span>
-        </div>
-      )}
       {stage && (
         <p className="stage-hint">
-          <kbd>Spasi</kbd> main/jeda <kbd>←</kbd>
-          <kbd>→</kbd> baris <kbd>,</kbd>
-          <kbd>.</kbd> pas-kan <kbd>↑</kbd>
-          <kbd>↓</kbd> tempo <kbd>Esc</kbd> keluar
+          <kbd>Spasi</kbd> main/jeda <kbd>-</kbd>
+          <kbd>+</kbd> kecepatan <kbd>Esc</kbd> keluar
         </p>
       )}
     </div>
   );
 }
 
-/** Durasi lagu asli (m:dd). Diisi = gulir dari awal sampai akhir lagu tepat sepanjang durasi ini. */
-function DurationField({ duration, total, onChange }: { duration?: number; total: number; onChange: (d?: number) => void }) {
+/** Durasi lagu asli (m:dd). Diisi = gulir dari awal sampai akhir tepat sepanjang durasi ini. */
+function DurationField({ duration, onChange }: { duration?: number; onChange: (d?: number) => void }) {
   const [text, setText] = useState(duration ? mmss(duration) : '');
   const parsed = text.trim() === '' ? undefined : parseDuration(text);
   const commit = () => {
@@ -553,7 +300,7 @@ function DurationField({ duration, total, onChange }: { duration?: number; total
         <input
           type="text"
           inputMode="numeric"
-          placeholder={mmss(total)}
+          placeholder="4:00"
           value={text}
           aria-invalid={parsed === null}
           onChange={(e) => setText(e.target.value)}
@@ -567,11 +314,7 @@ function DurationField({ duration, total, onChange }: { duration?: number; total
         />
       </label>
       <p className="duration-status" data-testid="duration-status">
-        {parsed === null
-          ? 'Tulis seperti 4:05'
-          : duration
-            ? 'Gulir mengikuti durasi lagu'
-            : 'Isi durasi lagu aslinya agar gulir pas'}
+        {parsed === null ? 'Tulis seperti 4:05' : duration ? 'Kecepatan mengikuti durasi' : 'Opsional: isi agar habis pas di akhir lagu'}
       </p>
     </div>
   );

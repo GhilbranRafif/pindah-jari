@@ -5,7 +5,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { PlanOptions } from '../core/optimizer/plan';
 import { uniqueChords, type Song } from '../core/parser';
-import type { PlaySettings } from '../core/play/timeline';
+import type { PlaySettings } from '../core/play/autoscroll';
 import type { PracticeRecord } from '../core/practice/session';
 import { sourceKey } from './sourceKey';
 
