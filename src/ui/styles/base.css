@@ -514,10 +514,14 @@ kbd {
 /* mode panggung: layar penuh, huruf besar, kontrol tersembunyi */
 .play.stage { position: fixed; inset: 0; z-index: 30; height: 100vh; background: var(--rosewood); grid-template-rows: minmax(0, 1fr); }
 .play.stage .play-bar, .play.stage .play-sections { display: none; }
-.play.stage .play-body { grid-template-columns: minmax(0, 1fr) 420px; }
-.play.stage .play-scroller { padding: 32px 72px 0; --fs-max: 46px; }
-.play.stage .play-part h3 { font-size: 20px; }
-.play.stage .play-side .strip-item .chordname { font-size: 26px; }
+.play.stage .play-body { grid-template-columns: minmax(0, 1fr) clamp(260px, 20vw, 360px); }
+/* Panggung: huruf cukup besar untuk 1-2 meter, tapi muat banyak baris dalam satu layar. */
+.play.stage .play-scroller { padding: 24px 56px 0; --fs-max: clamp(22px, 1.6vw, 32px); }
+.play.stage .play-part { margin-bottom: 18px; }
+.play.stage .play-part h3 { font-size: 15px; margin-bottom: 4px; }
+.play.stage .prow { padding: 2px 0; }
+.play.stage .pchords { height: 1.2em; }
+.play.stage .pchord, .play.stage .plyric { line-height: 1.2; }
 .stage-hint {
   position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); margin: 0; z-index: 40;
   display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--bone-dim);
@@ -687,6 +691,11 @@ p.source-capo { margin: 0; }
 }
 .panel .strip-item svg, .play-side .strip-item svg { width: 100%; height: auto; }
 .panel .strip-item .chordname, .play-side .strip-item .chordname { font-size: 20px; }
+.play.stage .play-side { padding: 16px 18px; gap: 8px; }
+.play.stage .play-side .strip { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.play.stage .play-side .strip-item { padding: 2px; }
+.play.stage .play-side .strip-item .chordname { font-size: 17px; }
+.play.stage .play-side .strip-item .sounding { font-size: 10px; }
 .strip-item.active {
   border-color: var(--flame); background: var(--board-2);
   box-shadow: 0 0 0 1px var(--flame), 0 0 24px rgb(255 138 61 / 0.25);
