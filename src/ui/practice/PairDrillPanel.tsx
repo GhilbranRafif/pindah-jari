@@ -4,6 +4,7 @@ import { explainParts } from '../../core/optimizer/explain';
 import type { SongPlan } from '../../core/optimizer/plan';
 import type { PairDrill } from '../../core/practice/drills';
 import { ChangeCounter, perMinute, type PracticeRecord } from '../../core/practice/session';
+import { useChordName } from '../chordName';
 import { ChordDiagram } from '../components/ChordDiagram';
 
 interface Props {
@@ -24,6 +25,7 @@ export function pairLabel(d: PairDrill): string {
  * tekan spasi tiap kali bentuk baru berbunyi bersih.
  */
 export function PairDrillPanel({ drill, plan, best, onFinish }: Props) {
+  const nm = useChordName();
   const a = plan.shapes.get(drill.a);
   const b = plan.shapes.get(drill.b);
   const [duration, setDuration] = useState(60);
@@ -93,7 +95,7 @@ export function PairDrillPanel({ drill, plan, best, onFinish }: Props) {
   return (
     <section className="drill" aria-label="Drill pasangan">
       <h2>
-        <span className="chordname big">{pairLabel(drill)}</span>
+        <span className="chordname big">{`${nm(drill.a)} ↔ ${nm(drill.b)}`}</span>
         <span className="count">{drill.count}× di lagu ini</span>
       </h2>
 
@@ -101,8 +103,8 @@ export function PairDrillPanel({ drill, plan, best, onFinish }: Props) {
         <div className="drill-run">
           <div className="drill-target">
             <p className="quiet">Bentuk sekarang</p>
-            <span className="chordname big">{targetName}</span>
-            <ChordDiagram shape={target} from={other} label={`Bentuk ${targetName}`} />
+            <span className="chordname big">{nm(targetName)}</span>
+            <ChordDiagram shape={target} from={other} label={`Bentuk ${nm(targetName)}`} />
           </div>
           <div className="drill-stats" aria-live="polite">
             <p>
@@ -121,12 +123,12 @@ export function PairDrillPanel({ drill, plan, best, onFinish }: Props) {
         <>
           <div className="pair-diagrams">
             <figure>
-              <ChordDiagram shape={a} from={b} size="md" label={`Bentuk ${drill.a}`} />
-              <figcaption className="chordname">{drill.a}</figcaption>
+              <ChordDiagram shape={a} from={b} size="md" label={`Bentuk ${nm(drill.a)}`} />
+              <figcaption className="chordname">{nm(drill.a)}</figcaption>
             </figure>
             <figure>
-              <ChordDiagram shape={b} from={a} size="md" label={`Bentuk ${drill.b}`} />
-              <figcaption className="chordname">{drill.b}</figcaption>
+              <ChordDiagram shape={b} from={a} size="md" label={`Bentuk ${nm(drill.b)}`} />
+              <figcaption className="chordname">{nm(drill.b)}</figcaption>
             </figure>
           </div>
           <ul className="steps">

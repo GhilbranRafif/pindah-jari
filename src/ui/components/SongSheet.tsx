@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import type { ChordOccurrence, Song } from '../../core/parser';
+import { useChordName } from '../chordName';
 
 interface Props {
   song: Song;
@@ -17,17 +18,25 @@ export function sectionLabel(name: string): string {
 
 export function SongSheet({ song, occurrences, active, onSelect, unverified }: Props) {
   const activeRef = useRef<HTMLButtonElement | null>(null);
+  const nm = useChordName();
   const cur = occurrences[active];
 
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: 'nearest' });
+    // Gulir seluruh baris (chord + lirik), bukan hanya tombol chord; scroll-margin di CSS
+    // menjaga baris tidak tertutup bilah atas yang menempel dan tidak menempel di tepi bawah.
+    (activeRef.current?.closest('.row') ?? activeRef.current)?.scrollIntoView({ block: 'nearest' });
   }, [active]);
+
+  const longestLine = Math.max(
+    0,
+    ...song.sections.flatMap((s) => s.lines.map((l) => Math.max(l.lyric.length, ...l.chords.map((c) => c.col + c.name.length)))),
+  );
 
   // indeks global kemunculan per (bagian, baris, slot)
   const indexOf = new Map(occurrences.map((o) => [`${o.section}:${o.line}:${o.slot}`, o.index]));
 
   return (
-    <article className="sheet" aria-label="Lirik dan chord">
+    <article className="sheet" aria-label="Lirik dan chord" style={{ '--line': `${longestLine}ch`, '--line-n': Math.max(1, longestLine) } as CSSProperties}>
       {song.sections.map((s, si) => (
         <section key={si} className="part">
           {s.name && <h3>{sectionLabel(s.name)}</h3>}
@@ -50,7 +59,7 @@ export function SongSheet({ song, occurrences, active, onSelect, unverified }: P
                           title={unverified.has(c.name) ? 'Belum ada bentuk terverifikasi' : undefined}
                           onClick={() => onSelect(idx)}
                         >
-                          {c.name}
+                          {nm(c.name)}
                         </button>
                       );
                     })}

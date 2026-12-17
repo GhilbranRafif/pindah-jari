@@ -7,12 +7,10 @@
  *   ke ketukan (chord jatuh sebelum suku katanya dinyanyikan);
  * - baris instrumental (chord tanpa lirik) memberi satu birama per chord.
  *
- * Bila pengguna sudah menjalankan sesi ketuk (tapSync.ts), chord yang
- * durasinya diketahui memakai durasi itu; asumsi di atas hanya cadangan untuk
- * bagian yang belum diketuk.
+ * Bila pengguna mengisi durasi lagu (mis. 4:00), tempo diturunkan dari durasi
+ * itu sehingga gulir dari awal sampai akhir lagu tepat sepanjang lagunya.
  */
 import type { Song, SongLine } from '../parser/song';
-import { normalizeTapSync, type TapSync } from './tapSync';
 
 export interface PlaySettings {
   bpm: number;
@@ -22,14 +20,16 @@ export interface PlaySettings {
   countIn: boolean;
   /** Bunyi klik metronom. */
   click: boolean;
-  /** Hasil sesi ketuk; tidak ada = jadwal dari kolom dan birama per baris. */
-  sync?: TapSync;
+  /** Durasi lagu asli (detik). Ada = tempo mengikuti durasi ini, bukan `bpm`. */
+  duration?: number;
 }
 
 export const DEFAULT_PLAY: PlaySettings = { bpm: 80, beatsPerBar: 4, barsPerLine: 2, countIn: true, click: true };
 
 export const BPM_MIN = 30;
 export const BPM_MAX = 240;
+export const DURATION_MIN = 10;
+export const DURATION_MAX = 30 * 60;
 
 export interface TimedLine {
   section: number;
@@ -77,63 +77,22 @@ export function placeLine(line: SongLine, s: Pick<PlaySettings, 'beatsPerBar' | 
   return { starts, beats: roundUpToBar(Math.max(lineBeats, last), bar) };
 }
 
-/**
- * Susun jadwal lagu. `chordBeats` (opsional, per kemunculan chord) berisi
- * durasi dari sesi ketuk; undefined = pakai asumsi kolom/birama.
- *
- * Baris chord yang semua chordnya punya durasi menjadi satu blok bersama baris
- * lirik tanpa chord sesudahnya (chord terakhir masih berbunyi di sana): waktu
- * chord terakhir dibagi rata antara baris itu dan baris-baris sesudahnya.
- */
-export function buildTimeline(
-  song: Song,
-  s: Pick<PlaySettings, 'beatsPerBar' | 'barsPerLine'>,
-  chordBeats?: readonly (number | undefined)[],
-): Timeline {
-  const flat: { si: number; li: number; l: SongLine; occ: number }[] = [];
-  let occ = 0;
-  song.sections.forEach((sec, si) =>
-    sec.lines.forEach((l, li) => {
-      flat.push({ si, li, l, occ });
-      occ += l.chords.length;
-    }),
-  );
-
+/** Susun jadwal lagu dari kolom chord dan birama per baris. */
+export function buildTimeline(song: Song, s: Pick<PlaySettings, 'beatsPerBar' | 'barsPerLine'>): Timeline {
   const lines: TimedLine[] = [];
   const chords: TimedChord[] = [];
   let beat = 0;
-  for (let i = 0; i < flat.length; i++) {
-    const { si, li, l, occ: o } = flat[i]!;
-    const durs = l.chords.map((_, k) => chordBeats?.[o + k]);
-    if (l.chords.length > 0 && durs.every((d): d is number => d !== undefined && d > 0)) {
-      // Baris lirik tanpa chord yang ikut blok ini; baris kosong dilewati.
-      const tail: number[] = [];
-      let j = i + 1;
-      for (; j < flat.length && flat[j]!.l.chords.length === 0; j++) if (flat[j]!.l.lyric.trim()) tail.push(j);
-      let at = beat;
-      l.chords.forEach((c, k) => {
-        chords.push({ index: chords.length, name: c.name, section: si, line: li, startBeat: at });
-        if (k < l.chords.length - 1) at += durs[k]!;
-      });
-      const share = durs[durs.length - 1]! / (tail.length + 1);
-      lines.push({ section: si, line: li, startBeat: beat, beats: at + share - beat });
-      at += share;
-      for (const t of tail) {
-        lines.push({ section: flat[t]!.si, line: flat[t]!.li, startBeat: at, beats: share });
-        at += share;
-      }
-      beat = at;
-      i = j - 1;
-      continue;
-    }
-    const { starts, beats } = placeLine(l, s);
-    if (beats === 0) continue;
-    lines.push({ section: si, line: li, startBeat: beat, beats });
-    l.chords.forEach((c, ci) =>
-      chords.push({ index: chords.length, name: c.name, section: si, line: li, startBeat: beat + starts[ci]! }),
-    );
-    beat += beats;
-  }
+  song.sections.forEach((sec, si) =>
+    sec.lines.forEach((l, li) => {
+      const { starts, beats } = placeLine(l, s);
+      if (beats === 0) return;
+      lines.push({ section: si, line: li, startBeat: beat, beats });
+      l.chords.forEach((c, ci) =>
+        chords.push({ index: chords.length, name: c.name, section: si, line: li, startBeat: beat + starts[ci]! }),
+      );
+      beat += beats;
+    }),
+  );
   return { lines, chords, totalBeats: beat };
 }
 
@@ -194,20 +153,38 @@ export function durationSeconds(tl: Timeline, bpm: number): number {
   return bpm > 0 ? (tl.totalBeats * 60) / bpm : 0;
 }
 
-/** Validasi pengaturan dari penyimpanan (data lama/rusak dikembalikan ke bawaan). Tempo boleh satu desimal (hasil sesi ketuk). */
+/**
+ * Tempo yang dipakai saat main. Dengan durasi lagu, tempo = jumlah ketukan jadwal / durasi,
+ * sehingga baris terakhir selesai tepat saat lagu asli selesai.
+ */
+export function playBpm(tl: Timeline, s: Pick<PlaySettings, 'bpm' | 'duration'>): number {
+  return s.duration && tl.totalBeats > 0 ? (tl.totalBeats * 60) / s.duration : s.bpm;
+}
+
+/** "4:05" / "4.05" / "245" (detik) -> detik; null bila tidak terbaca. */
+export function parseDuration(text: string): number | null {
+  const t = text.trim();
+  const m = /^(\d{1,2})[:.](\d{1,2})$/.exec(t);
+  const sec = m ? Number(m[1]) * 60 + Number(m[2]) : /^\d+$/.test(t) ? Number(t) : NaN;
+  if (m && Number(m[2]) >= 60) return null;
+  return Number.isFinite(sec) && sec >= DURATION_MIN && sec <= DURATION_MAX ? sec : null;
+}
+
+/** Validasi pengaturan dari penyimpanan (data lama/rusak dikembalikan ke bawaan). Tempo boleh satu desimal. */
 export function normalizePlay(p: Partial<PlaySettings> | undefined): PlaySettings {
   const n = (v: unknown, d: number, lo: number, hi: number) =>
     typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
   const bpm = typeof p?.bpm === 'number' && Number.isFinite(p.bpm)
     ? Math.min(BPM_MAX, Math.max(BPM_MIN, Math.round(p.bpm * 10) / 10))
     : DEFAULT_PLAY.bpm;
-  const sync = normalizeTapSync(p?.sync);
+  const d = p?.duration;
+  const duration = typeof d === 'number' && Number.isFinite(d) && d >= DURATION_MIN && d <= DURATION_MAX ? Math.round(d) : undefined;
   return {
     bpm,
     beatsPerBar: n(p?.beatsPerBar, DEFAULT_PLAY.beatsPerBar, 2, 7),
     barsPerLine: n(p?.barsPerLine, DEFAULT_PLAY.barsPerLine, 1, 8),
     countIn: typeof p?.countIn === 'boolean' ? p.countIn : DEFAULT_PLAY.countIn,
     click: typeof p?.click === 'boolean' ? p.click : DEFAULT_PLAY.click,
-    ...(sync ? { sync } : {}),
+    ...(duration ? { duration } : {}),
   };
 }

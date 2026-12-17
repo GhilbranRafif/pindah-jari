@@ -272,7 +272,11 @@ kbd {
 .warnings summary { cursor: pointer; }
 
 /* lembar lagu */
-.sheet { font-family: var(--mono); font-size: 17px; columns: 2 26em; column-gap: 56px; }
+/* Dua kolom hanya bila baris terpanjang muat di satu kolom (--line diisi SongSheet); kalau tidak,
+   satu kolom. Tanpa ini baris panjang menimpa lirik di kolom sebelah. */
+.sheet { font-family: var(--mono); font-size: 17px; columns: 2 max(26em, calc(var(--line, 0ch) + 4px)); column-gap: 56px; container-type: inline-size; }
+/* Satu kolom pun tak muat (jendela sempit): huruf diperkecil agar baris terpanjang tetap utuh, tidak terpotong panel. */
+.sheet .part { font-size: min(17px, calc(100cqi / (var(--line-n, 1) * 0.62))); }
 .part { break-inside: avoid; margin-bottom: 30px; animation: rise 520ms var(--ease-out) both; }
 .part:nth-child(2) { animation-delay: 60ms; } .part:nth-child(3) { animation-delay: 120ms; }
 .part:nth-child(4) { animation-delay: 180ms; } .part:nth-child(n + 5) { animation-delay: 240ms; }
@@ -281,12 +285,14 @@ kbd {
   display: inline-block; padding: 2px 10px; border-radius: 999px; background: rgb(255 138 61 / 0.1);
 }
 .row { padding: 2px 10px; margin: 0 -10px; border-radius: 8px; transition: background-color 250ms; }
+/* bilah atas menempel 64px: baris aktif tidak boleh bersembunyi di bawahnya atau menempel di tepi bawah */
+.sheet .row { scroll-margin: 96px 0 72px; }
 .row.stanza { margin-top: 14px; }
 .row.current { background: var(--board-2); box-shadow: inset 3px 0 0 var(--flame); }
 .chords { position: relative; height: 1.45em; }
 .chord {
   position: absolute; top: 0; padding: 0; border: none; background: none; cursor: pointer;
-  font-family: var(--mono); font-size: 17px; font-weight: 600; line-height: 1.45; color: var(--chord-text);
+  font-family: var(--mono); font-size: 1em; font-weight: 600; line-height: 1.45; color: var(--chord-text);
   transition: color 150ms, transform 200ms var(--ease-spring);
 }
 .chord:hover { transform: translateY(-2px); color: var(--flame); }
@@ -306,13 +312,7 @@ kbd {
 .panel h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; font-size: 18px; font-weight: 600; }
 .panel .chordname.big { font-size: 52px; line-height: 1; letter-spacing: -0.03em; }
 .panel .count { margin-left: auto; font-size: 13px; color: var(--bone-dim); font-weight: 500; }
-.panel .now { padding-bottom: 18px; border-bottom: 1px solid var(--board-line); }
-.panel .now .diagram { animation: pop 380ms var(--ease-out); }
-.panel .next { padding-top: 18px; }
-.shape-note { margin: 0; font-size: 14px; color: var(--bone-dim); }
-.shape-note.warn { color: var(--warn); }
 .unverified-note { color: var(--warn); }
-.move { display: flex; gap: 16px; align-items: flex-start; }
 .steps { list-style: none; margin: 4px 0 0; padding: 0; font-size: 14px; line-height: 1.4; }
 .steps li { padding: 4px 0 4px 12px; border-left: 2px solid var(--board-line); margin-bottom: 6px; animation: rise 360ms var(--ease-out) both; }
 .steps li:nth-child(2) { animation-delay: 70ms; } .steps li:nth-child(3) { animation-delay: 140ms; } .steps li:nth-child(n + 4) { animation-delay: 210ms; }
@@ -543,13 +543,7 @@ kbd {
 .beat-dots span { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--nickel); }
 .beat-dots span:first-child { border-color: var(--bone-dim); }
 .beat-dots span.on { background: var(--flame); border-color: var(--flame); box-shadow: 0 0 16px var(--flame); animation: beat 280ms var(--ease-out); }
-.play-now { display: flex; flex-direction: column; gap: 6px; padding-bottom: 16px; border-bottom: 1px solid var(--board-line); }
-.chordname.huge { margin: 0; font-size: 76px; line-height: 0.95; letter-spacing: -0.04em; color: var(--flame); text-shadow: 0 0 34px rgb(255 138 61 / 0.45); }
-.chordname.huge.dim { color: var(--nickel); text-shadow: none; }
 .pop { animation: pop 340ms var(--ease-out); }
-.play-next { display: flex; flex-direction: column; gap: 10px; }
-.next-head { display: flex; align-items: baseline; gap: 10px; }
-.next-head .chordname { font-size: 30px; }
 .countdown {
   margin-left: auto; font-family: var(--mono); font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
   background: var(--board-2); border: 1px solid var(--board-line); color: var(--bone-dim); transition: all 200ms;
@@ -576,7 +570,6 @@ kbd {
 .play.stage .play-scroller { padding: 0 72px; --fs-max: 48px; }
 .play.stage .prow { padding: 14px 24px 18px; margin: 4px -24px; }
 .play.stage .play-part h3 { font-size: 18px; }
-.play.stage .chordname.huge { font-size: 120px; }
 .play.stage .play-side { padding: 32px 38px; }
 .stage-hint {
   position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); margin: 0; z-index: 40;
@@ -715,89 +708,38 @@ kbd {
 .link-btn:hover { color: var(--flame); }
 .link-btn:focus-within, .link-btn:focus-visible { outline: 2px solid var(--flame); outline-offset: 2px; border-radius: 4px; }
 
-/* ================= Sesi ketuk (tempo dari ketukan pengguna) ================= */
-.tap-entry { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.tap-status { margin: 0 0 0 6px; font-size: 12px; font-weight: 600; color: var(--flame); display: flex; gap: 10px; }
-.tap-status.quiet { color: var(--bone-dim); font-weight: 500; }
-.tap-status .link-btn { font-size: 12px; color: var(--bone-dim); }
-
-.tap-session {
-  position: fixed; inset: 0; z-index: 60; overflow-y: auto;
-  display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 26px 40px 40px;
-  background: radial-gradient(ellipse at 50% 60%, #22160e 0%, var(--rosewood) 70%);
-  animation: fade 260ms;
+/* ================= Durasi lagu (Mode Main) ================= */
+.duration { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.duration-field { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--bone-dim); }
+.duration-field input {
+  width: 74px; padding: 6px 10px; border-radius: 10px; background: var(--board); border: 1px solid var(--board-line);
+  color: var(--bone); font-family: var(--mono); font-size: 18px; font-weight: 600; text-align: center;
 }
-.tap-session .label { margin: 0; font-size: 12px; font-weight: 700; color: var(--bone-dim); letter-spacing: 0.02em; }
-.tap-head { width: min(980px, 100%); display: flex; align-items: flex-start; justify-content: space-between; }
-.tap-head h2 { margin: 2px 0 0; font-size: 26px; letter-spacing: -0.03em; }
-.tap-session kbd {
-  font-family: var(--mono); font-size: 0.8em; padding: 1px 6px; border-radius: 5px;
-  border: 1px solid currentColor; opacity: 0.75;
+.duration-field input::placeholder { color: var(--nickel); }
+.duration-field input:focus { outline: 2px solid var(--flame); outline-offset: 1px; }
+.duration-field input[aria-invalid='true'] { border-color: var(--warn); }
+.duration-status { margin: 0; font-size: 12px; color: var(--bone-dim); }
+
+/* ================= Semua chord di panel samping (Lagu dan Main) ================= */
+.panel .strip, .play-side .strip {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px;
+  margin: 0; padding: 0; background: none; border: none;
 }
-.tap-session button:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
-
-.tap-intro { width: min(640px, 100%); margin-top: 6vh; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; animation: rise 500ms var(--ease-out); }
-.tap-intro h3 { margin: 0; font-size: 40px; line-height: 1.05; letter-spacing: -0.04em; }
-.tap-steps { margin: 6px 0; padding: 0; list-style: none; counter-reset: tap; display: grid; gap: 14px; font-size: 18px; }
-.tap-steps li { counter-increment: tap; display: grid; grid-template-columns: 34px 1fr; align-items: baseline; }
-.tap-steps li::before { content: counter(tap); font-family: var(--mono); font-weight: 600; color: var(--flame); font-size: 22px; }
-.tap-steps strong { color: var(--flame); }
-.tap-intro .primary { margin-top: 8px; font-size: 18px; padding: 12px 26px; }
-
-.tap-run { width: min(980px, 100%); display: flex; flex-direction: column; align-items: center; gap: 22px; }
-.tap-prompt { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: end; }
-.tap-now .chordname.huge { animation: pop 300ms var(--ease-out); }
-.tap-wait { text-align: right; }
-.tap-wait .chordname.big { margin: 4px 0 0; font-size: 52px; line-height: 1; color: var(--bone); letter-spacing: -0.03em; }
-.tap-context { width: 100%; padding: 12px 20px 14px; border-radius: 14px; background: var(--board); border: 1px solid var(--board-line); font-family: var(--mono); font-size: 20px; overflow: hidden; }
-.tap-part { margin: 0 0 6px; font-family: var(--ui); font-size: 12px; font-weight: 700; color: var(--flame); }
-.tap-line .pchord.soon { animation: blink 0.8s ease-in-out infinite; }
-
-.tap-pad {
-  position: relative; display: grid; place-items: center; width: 260px; height: 260px; border-radius: 50%;
-  border: none; cursor: pointer; touch-action: manipulation; user-select: none;
-  font-family: var(--ui); font-size: 30px; font-weight: 700; letter-spacing: 0.08em; color: #1a0d05;
-  background: radial-gradient(circle at 50% 38%, #ffb06e, #ff8a3d 55%, #d9672a);
-  box-shadow: 0 0 0 10px rgb(255 138 61 / 0.12), 0 22px 60px -14px rgb(255 138 61 / 0.9);
-  transition: transform 90ms var(--ease-out);
+.panel .strip-item svg, .play-side .strip-item svg { width: 100%; height: auto; }
+.panel .strip-item .chordname, .play-side .strip-item .chordname { font-size: 20px; }
+.strip-item.active {
+  border-color: var(--flame); background: var(--board-2);
+  box-shadow: 0 0 0 1px var(--flame), 0 0 24px rgb(255 138 61 / 0.25);
 }
-.tap-pad:active { transform: scale(0.94); }
-.tap-pad:focus-visible { outline: 3px solid var(--bone); outline-offset: 6px; }
-.tap-pad span { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
-.tap-pad span.hit { animation: tap-ring 520ms var(--ease-out); }
-@keyframes tap-ring {
-  from { box-shadow: 0 0 0 0 rgb(255 138 61 / 0.8); }
-  to { box-shadow: 0 0 0 46px rgb(255 138 61 / 0); }
+.strip-item.active .chordname { color: var(--flame); }
+.strip-item.soon { border-color: var(--flame); border-style: dashed; animation: blink 0.8s ease-in-out infinite; }
+.capo-badge {
+  margin-left: auto; font-size: 13px; font-weight: 700; color: #1a0d05; background: var(--flame);
+  padding: 2px 10px; border-radius: 999px;
 }
-
-.tap-meter { width: min(520px, 100%); display: flex; flex-direction: column; gap: 8px; text-align: center; color: var(--bone-dim); }
-.tap-meter p { margin: 0; }
-.tap-meter strong { color: var(--bone); font-family: var(--mono); }
-.tap-progress { height: 4px; border-radius: 2px; background: var(--board-line); overflow: hidden; }
-.tap-progress span { display: block; height: 100%; background: var(--flame); transform-origin: left; transition: transform 200ms var(--ease-out); }
-.tap-actions { display: flex; gap: 12px; justify-content: center; }
-
-.tap-result { width: min(860px, 100%); margin-top: 3vh; display: flex; flex-direction: column; gap: 28px; animation: rise 450ms var(--ease-out); }
-.tap-tempo { display: flex; flex-direction: column; gap: 10px; }
-.tap-bpm { margin: 0; font-family: var(--mono); font-size: 96px; font-weight: 600; line-height: 0.95; color: var(--flame); text-shadow: 0 0 40px rgb(255 138 61 / 0.4); }
-.tap-bpm small { margin-left: 4px; font-family: var(--ui); font-size: 22px; font-weight: 700; color: var(--bone-dim); text-shadow: none; }
-.tap-factor { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.tap-factor .ghost-btn { padding: 6px 14px; font-size: 14px; }
-.tap-factor .ghost-btn.on { border-color: var(--flame); color: var(--flame); }
-.tap-quality { margin: 0; font-weight: 600; }
-.tap-quality.rapi { color: #9fd38a; }
-.tap-quality.cukup { color: var(--warn); }
-.tap-quality.kurang { color: #ff8f7a; }
-.tap-strip-wrap { display: flex; flex-direction: column; gap: 10px; }
-.tap-strip-wrap p { margin: 0; }
-.tap-strip { margin: 0; padding: 0; list-style: none; display: flex; gap: 3px; height: 62px; overflow: hidden; }
-.tap-strip li {
-  flex-basis: 0; min-width: 34px; display: flex; flex-direction: column; justify-content: space-between;
-  padding: 7px 8px; border-radius: 8px; background: var(--board); border: 1px solid var(--board-line);
-  border-top: 3px solid var(--chord); animation: rise 380ms var(--ease-out) both;
-}
-.tap-strip li { animation-delay: calc(min(var(--i, 0), 30) * 25ms); }
-.tap-strip .chordname { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tap-strip .beats { font-family: var(--mono); font-size: 14px; color: var(--bone-dim); white-space: nowrap; overflow: hidden; }
-.tap-result .tap-actions { justify-content: flex-start; }
-.tap-result .primary { font-size: 17px; padding: 11px 24px; }
+.capo-note { margin: 0 0 14px; font-size: 13px; color: var(--bone-dim); line-height: 1.4; }
+.play-next-line { margin: 0; display: flex; align-items: baseline; gap: 10px; }
+.play-next-line .chordname { font-size: 30px; }
+.play.stage .play-side .strip-item .chordname { font-size: 26px; }
+.play-side .strip { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.play-side .strip-item { padding: 4px; }

@@ -5,6 +5,7 @@ import { chordList, pairDrills } from '../../core/practice/drills';
 import { changesPerLoop, sectionSteps } from '../../core/practice/loop';
 import { bestByLabel, type PracticeKind, type PracticeRecord } from '../../core/practice/session';
 import { listPractice, newId, savePractice } from '../../storage/db';
+import { useChordName } from '../chordName';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { sectionLabel } from '../components/SongSheet';
 import { LoopPanel } from './LoopPanel';
@@ -32,6 +33,7 @@ function when(at: number): string {
 }
 
 export function PracticeView({ songId, song, plan, order }: Props) {
+  const nm = useChordName();
   const chords = useMemo(() => chordList(plan, order), [plan, order]);
   const drills = useMemo(() => pairDrills(plan), [plan]);
   const sections = useMemo(
@@ -68,11 +70,11 @@ export function PracticeView({ songId, song, plan, order }: Props) {
             {chords.map((c) => (
               <figure key={c.name} className="strip-item">
                 {c.voicing ? (
-                  <ChordDiagram shape={c.voicing} size="sm" label={`Bentuk ${c.name}`} />
+                  <ChordDiagram shape={c.voicing} size="sm" label={`Bentuk ${nm(c.name)}`} />
                 ) : (
                   <span className="strip-missing">belum ada bentuk terverifikasi</span>
                 )}
-                <figcaption className="chordname">{c.name}</figcaption>
+                <figcaption className="chordname">{nm(c.name)}</figcaption>
               </figure>
             ))}
           </div>
@@ -89,7 +91,7 @@ export function PracticeView({ songId, song, plan, order }: Props) {
               return (
                 <li key={d.key}>
                   <button className={on ? 'pick on' : 'pick'} onClick={() => setMode({ kind: 'pasangan', key: d.key })}>
-                    <span className="chordname">{label}</span>
+                    <span className="chordname">{`${nm(d.a)} ↔ ${nm(d.b)}`}</span>
                     <span className="meta">{d.count}× di lagu</span>
                     <span className="meter" aria-hidden="true">
                       <span style={{ width: `${(100 * d.weight) / (drills[0]?.weight || 1)}%` }} />

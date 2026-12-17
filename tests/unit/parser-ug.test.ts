@@ -1,3 +1,4 @@
+import { planSong } from '../../src/core/optimizer/plan';
 import { describe, expect, it } from 'vitest';
 import { chordSequence, isUltimateGuitarOrigin, parseUgContent, songFromUgMessage } from '../../src/core/parser';
 
@@ -58,6 +59,15 @@ describe('parser format Ultimate Guitar', () => {
     const s = parseUgContent('[ch]Am[/ch] [ch]N.C.[/ch]');
     expect(chordSequence(s)).toEqual(['Am']);
     expect(s.warnings.join()).toMatch(/N\.C\./);
+  });
+
+  it('chord 6/9 dikenali; chord tertulis yang tak dikenali tetap tampil (ditandai), tidak dibuang', () => {
+    const s = parseUgContent('[ch]G6/9[/ch] [ch]Cm6/9[/ch] [ch]Gfoo7[/ch] [ch]N.C.[/ch]');
+    expect(chordSequence(s)).toEqual(['G6/9', 'Cm6/9', 'Gfoo7']);
+    const plan = planSong(chordSequence(s));
+    expect(plan.unverified).toEqual(['Gfoo7']);
+    expect([...plan.shapes.keys()]).toEqual(['G6/9', 'Cm6/9']);
+    expect(s.warnings.join()).toMatch(/Gfoo7/);
   });
 
   it('chord menyisip di baris lirik dipisah jadi chord + lirik', () => {

@@ -89,15 +89,22 @@ function classify(raw: string, warnings: string[]): ClassifiedLine[] {
 
   const chords: ChordPlacement[] = [];
   const rejected: string[] = [];
+  const unknown: string[] = [];
   let leftover = plain;
   for (const [a, b] of chordSpans) {
     const name = plain.slice(a, b).trim();
     const col = a + (plain.slice(a, b).length - plain.slice(a, b).trimStart().length);
     if (name && parseChord(name)) chords.push({ name, col });
-    else if (name) rejected.push(name);
+    else if (name && /^[A-G]/.test(name)) {
+      // Ditulis penulis sebagai chord tetapi tak dikenali: tetap tampil dan ditandai
+      // "belum ada bentuk terverifikasi" (tidak dibuang diam-diam, tidak ditebak).
+      chords.push({ name, col });
+      unknown.push(name);
+    } else if (name) rejected.push(name);
     leftover = leftover.slice(0, a) + ' '.repeat(b - a) + leftover.slice(b);
   }
-  if (rejected.length) warnings.push(`Chord tak dikenali, dilewati: ${rejected.join(' ')}`);
+  if (rejected.length) warnings.push(`Bukan chord, dilewati: ${rejected.join(' ')}`);
+  if (unknown.length) warnings.push(`Chord tak dikenali, ditandai belum ada bentuk terverifikasi: ${unknown.join(' ')}`);
 
   const words = tokenize(leftover).filter((t) => !REPEAT_MARK.test(t.text));
   if (words.length === 0) return chords.length ? [{ kind: 'chords', chords }] : [];

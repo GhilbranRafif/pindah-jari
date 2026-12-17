@@ -7,6 +7,7 @@ import type { PlanOptions } from '../core/optimizer/plan';
 import { uniqueChords, type Song } from '../core/parser';
 import type { PlaySettings } from '../core/play/timeline';
 import type { PracticeRecord } from '../core/practice/session';
+import { sourceKey } from './sourceKey';
 
 export type SongSource = 'pdf' | 'teks' | 'ultimate-guitar';
 
@@ -34,6 +35,8 @@ export interface SongMeta {
   /** Jumlah chord unik. */
   chordCount: number;
   sourceCapo: number;
+  /** Lihat sourceKey: lagu dengan kunci sama dianggap lagu yang sama. */
+  sourceKey: string;
 }
 
 export function songMeta(s: StoredSong): SongMeta {
@@ -46,6 +49,7 @@ export function songMeta(s: StoredSong): SongMeta {
     source: s.source,
     chordCount: uniqueChords(s.song).length,
     sourceCapo: s.song.sourceCapo ?? 0,
+    sourceKey: sourceKey(s.source, s.fileName, s.song),
   };
 }
 
@@ -59,7 +63,7 @@ const DB_NAME = 'pindah-jari';
 let dbPromise: Promise<IDBPDatabase<Schema>> | null = null;
 
 function db(): Promise<IDBPDatabase<Schema>> {
-  dbPromise ??= openDB<Schema>(DB_NAME, 3, {
+  dbPromise ??= openDB<Schema>(DB_NAME, 4, {
     async upgrade(d, oldVersion, _newVersion, tx) {
       if (oldVersion < 1) {
         const store = d.createObjectStore('songs', { keyPath: 'id' });
@@ -69,9 +73,9 @@ function db(): Promise<IDBPDatabase<Schema>> {
         const practice = d.createObjectStore('practice', { keyPath: 'id' });
         practice.createIndex('songId', 'songId');
       }
-      if (oldVersion < 3) {
-        // Pisahkan data ringkas agar pustaka tidak memuat lirik semua lagu.
-        d.createObjectStore('meta', { keyPath: 'id' });
+      if (oldVersion < 3) d.createObjectStore('meta', { keyPath: 'id' });
+      if (oldVersion < 4) {
+        // Data ringkas (dipisah agar pustaka tidak memuat lirik) dihitung ulang: v4 menambah sourceKey.
         const meta = tx.objectStore('meta');
         for (const s of await tx.objectStore('songs').getAll()) await meta.put(songMeta(s));
       }

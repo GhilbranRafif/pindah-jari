@@ -5,6 +5,7 @@ import type { SongSection } from '../../core/parser';
 import {
   DEFAULT_RAMP, loopChangesPerMinute, loopLength, sectionSteps, stepAtBeat, tempoForLoop, type TempoRamp,
 } from '../../core/practice/loop';
+import { useChordName } from '../chordName';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { sectionLabel } from '../components/SongSheet';
 
@@ -97,6 +98,7 @@ export function LoopPanel({ section, label, plan, onFinish }: Props) {
   const pos = beat && beat.beat >= 0 ? stepAtBeat(steps, beat.beat) : { step: 0, loop: 0 };
   const cur = steps[pos.step];
   const nxt = steps[(pos.step + 1) % steps.length];
+  const nm = useChordName();
   const curShape = cur ? plan.shapes.get(cur.chord) : undefined;
   const prevStep = steps[(pos.step - 1 + steps.length) % steps.length];
   const prevShape = prevStep ? plan.shapes.get(prevStep.chord) : undefined;
@@ -122,14 +124,14 @@ export function LoopPanel({ section, label, plan, onFinish }: Props) {
             ))}
           </div>
           <div className="loop-now">
-            <span className="chordname big">{cur?.chord}</span>
+            <span className="chordname big">{cur && nm(cur.chord)}</span>
             {curShape ? (
-              <ChordDiagram shape={curShape} from={prevShape} label={`Bentuk ${cur?.chord}`} />
+              <ChordDiagram shape={curShape} from={prevShape} label={`Bentuk ${cur ? nm(cur.chord) : ''}`} />
             ) : (
               <p className="unverified-note">belum ada bentuk terverifikasi</p>
             )}
             <p className="quiet">
-              Berikutnya <b className="chordname">{nxt?.chord}</b>
+              Berikutnya <b className="chordname">{nxt && nm(nxt.chord)}</b>
             </p>
           </div>
           <dl className="loop-stats" aria-live="off">
@@ -158,7 +160,7 @@ export function LoopPanel({ section, label, plan, onFinish }: Props) {
         </div>
       ) : (
         <>
-          <p className="loop-seq mono">{steps.map((s) => s.chord).join('  ')}</p>
+          <p className="loop-seq mono">{steps.map((s) => nm(s.chord)).join('  ')}</p>
           <div className="loop-settings">
             <NumberField label="Tempo awal" value={ramp.start} min={30} max={240} onChange={(n) => setRamp({ ...ramp, start: n })} />
             <NumberField label="Tempo target" value={ramp.target} min={30} max={240} onChange={(n) => setRamp({ ...ramp, target: n })} />

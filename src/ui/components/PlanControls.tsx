@@ -1,5 +1,6 @@
 import type { CapoSuggestion, PlanOptions, SongPlan } from '../../core/optimizer/plan';
 import { PRESET_LABELS, type PresetId } from '../../core/optimizer/weights';
+import { useChordName } from '../chordName';
 import { ChordDiagram } from './ChordDiagram';
 
 const PRESET_HINT: Record<PresetId, string> = {
@@ -79,21 +80,44 @@ export function PlanControls({ options, suggestions, onChange }: Props) {
   );
 }
 
-/** Semua bentuk yang dipakai lagu; klik untuk lompat ke kemunculan pertamanya. */
-export function ShapeStrip({ plan, order, onPick }: { plan: SongPlan; order: string[]; onPick: (name: string) => void }) {
+interface StripProps {
+  plan: SongPlan;
+  order: string[];
+  /** Chord yang sedang aktif / segera berikutnya (nama bunyi asli), diberi sorotan. */
+  active?: string;
+  next?: string;
+  /** Klik bentuk: lompat ke kemunculan pertamanya. Tanpa ini item tidak bisa diklik. */
+  onPick?: (name: string) => void;
+  /** md: diagram dengan nomor jari, untuk panel samping. */
+  size?: 'sm' | 'md';
+}
+
+/** Semua bentuk chord yang dipakai lagu, nama ditulis relatif capo seperti lembar UG. */
+export function ShapeStrip({ plan, order, active, next, onPick, size = 'sm' }: StripProps) {
+  const nm = useChordName();
   return (
     <div className="strip" aria-label="Bentuk di lagu ini">
       {order.map((name) => {
         const v = plan.shapes.get(name);
-        return (
-          <button key={name} className="strip-item" onClick={() => onPick(name)}>
+        const cls = `strip-item${name === active ? ' active' : name === next ? ' soon' : ''}`;
+        const body = (
+          <>
             {v ? (
-              <ChordDiagram shape={v} size="sm" label={`Bentuk ${name}`} />
+              <ChordDiagram shape={v} size={size} label={`Bentuk ${nm(name)}`} />
             ) : (
               <span className="strip-missing">belum ada bentuk terverifikasi</span>
             )}
-            <span className="chordname">{name}</span>
+            <span className="chordname">{nm(name)}</span>
+          </>
+        );
+        return onPick ? (
+          <button key={name} className={cls} aria-pressed={name === active} onClick={() => onPick(name)}>
+            {body}
           </button>
+        ) : (
+          <div key={name} className={cls} aria-current={name === active ? 'true' : undefined}>
+            {body}
+          </div>
         );
       })}
     </div>

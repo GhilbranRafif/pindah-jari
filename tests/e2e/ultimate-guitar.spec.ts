@@ -101,10 +101,32 @@ test('lagu UG bercapo terbuka dengan capo yang sama dan chord bunyi asli', async
   await ug.evaluate(code);
   const app = await appTab;
   await expect(app.getByRole('heading', { level: 1, name: 'Lagu Uji' })).toBeVisible();
-  // Lembar: Am F C G dengan capo 2 -> bunyi Bm G D A, dimainkan dengan bentuk Am di capo 2.
-  await expect(app.locator('.strip-item .chordname')).toHaveText(['Bm', 'G', 'D', 'A']);
+  // Lembar: Am F C G dengan capo 2. Dimainkan dengan capo 2, nama chord sama dengan lembar UG.
+  await expect(app.locator('.strip-item .chordname')).toHaveText(['Am', 'F', 'C', 'G']);
   await expect(app.getByLabel('Lembar asli')).toHaveValue('2');
-  await expect(app.getByRole('complementary', { name: 'Bentuk chord' })).toContainText('bentuk Am dengan capo 2');
+  await expect(app.locator('.panel .capo-badge')).toHaveText('Capo 2');
+  // Tanpa capo: bunyi asli Bm G D A.
+  await app.getByLabel('Capo lain').selectOption('0');
+  await expect(app.locator('.strip-item .chordname')).toHaveText(['Bm', 'G', 'D', 'A']);
+});
+
+test('lagu yang sama dikirim dua kali dari UG tidak dobel di pustaka', async ({ page, context }) => {
+  const code = await bookmarkletFromApp(page);
+  const ug = await openFakeUg(context, 'Chords');
+  let appTab = context.waitForEvent('page');
+  await ug.evaluate(code);
+  let app = await appTab;
+  await expect(app.getByRole('heading', { level: 1, name: 'Lagu Uji' })).toBeVisible();
+  await app.close();
+
+  // Alamat pendek /tab/<id> = lagu yang sama.
+  await ug.goto('https://tabs.ultimate-guitar.com/tab/123');
+  appTab = context.waitForEvent('page');
+  await ug.evaluate(code);
+  app = await appTab;
+  await expect(app.getByRole('heading', { level: 1, name: 'Lagu Uji' })).toBeVisible();
+  await expect(app.getByRole('status')).toContainText('sudah ada di pustaka');
+  await expect(app.locator('.library-btn .count')).toHaveText('1');
 });
 
 test('alamat pendek /tab/<id> juga diterima', async ({ page, context }) => {

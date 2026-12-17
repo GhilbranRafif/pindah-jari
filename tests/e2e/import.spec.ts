@@ -22,6 +22,27 @@ test('layar kosong mengajak impor', async ({ page }) => {
 test.describe('dengan fixture Pelan Saja', () => {
   test.skip(!existsSync(FIXTURE), 'fixture PDF tidak ada');
 
+  test('PDF yang sama diimpor dua kali tidak dobel di pustaka', async ({ page }) => {
+    await importFixture(page);
+    await page.getByLabel('Pilih PDF').setInputFiles(FIXTURE);
+    await expect(page.getByRole('status')).toContainText('sudah ada di pustaka');
+    await expect(page.locator('.library-btn .count')).toHaveText('1');
+  });
+
+  test('chord aktif yang dipilih dengan panah tidak bersembunyi di bawah bilah atas', async ({ page }) => {
+    await importFixture(page);
+    for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowRight');
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press('ArrowLeft');
+      const r = await page.evaluate(() => {
+        const row = document.querySelector('.sheet .chord.active')!.closest('.row')!.getBoundingClientRect();
+        return { top: row.top, bottom: row.bottom, bar: document.querySelector('.topbar')!.getBoundingClientRect().bottom, vh: innerHeight };
+      });
+      expect(r.top, `langkah ${i + 1}`).toBeGreaterThanOrEqual(r.bar);
+      expect(r.bottom, `langkah ${i + 1}`).toBeLessThanOrEqual(r.vh);
+    }
+  });
+
   test('PDF diseret ke lagu yang sedang terbuka ikut diimpor, aplikasi tidak ditinggalkan', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'tempel teks' }).click();
@@ -75,41 +96,39 @@ test.describe('dengan fixture Pelan Saja', () => {
     await page.screenshot({ path: `${SHOTS}/tahap4-lagu.png` });
   });
 
-  test('panel: chord aktif, perpindahan berikutnya, jari tetap, navigasi panah', async ({ page }) => {
+  test('panel: semua chord lagu, chord aktif disorot, navigasi panah dan klik', async ({ page }) => {
     await importFixture(page);
     const p = panel(page);
-    await expect(p.getByRole('img', { name: 'Bentuk F: xx3211' })).toBeVisible();
-    await expect(p.getByRole('region', { name: 'Perpindahan berikutnya' })).toContainText('Ke C');
+    await expect(p.locator('.strip-item .chordname')).toHaveText(['F', 'C', 'Cmaj7', 'G', 'Dm', 'Em', 'Am', 'Fm']);
+    await expect(p.locator('.strip-item.active').getByRole('img', { name: 'Bentuk F: xx3211' })).toBeVisible();
+    await expect(p.getByRole('region', { name: 'Perpindahan berikutnya' })).toHaveCount(0);
 
-    await page.keyboard.press('ArrowRight'); // chord kedua: C, berikutnya Cmaj7
-    await expect(p.getByRole('img', { name: 'Bentuk C: x32010' })).toBeVisible();
-    const next = p.getByRole('region', { name: 'Perpindahan berikutnya' });
-    await expect(next).toContainText('Ke Cmaj7');
-    await expect(next.locator('li.keep')).toHaveText([
-      'Jari tengah tetap di senar 4 fret 2',
-      'Jari manis tetap di senar 5 fret 3',
-    ]);
-    await expect(next.locator('.finger.anchor')).toHaveCount(2);
-    await page.waitForTimeout(450); // selesai animasi jari
-    await page.screenshot({ path: `${SHOTS}/tahap4-perpindahan.png` });
+    await page.keyboard.press('ArrowRight'); // chord kedua: C
+    await expect(p.locator('.strip-item.active').getByRole('img', { name: 'Bentuk C: x32010' })).toBeVisible();
+
+    await p.getByRole('button', { name: /^Bentuk G/ }).click();
+    await expect(page.locator('.sheet .chord.active')).toHaveText('G');
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: `${SHOTS}/tahap4-panel-semua-chord.png` });
   });
 
   test('preset dan capo mengubah bentuk; pilihan tersimpan setelah muat ulang', async ({ page }) => {
     await importFixture(page);
     await page.getByRole('radio', { name: /^Suara penuh/ }).check();
     await expect(panel(page).getByRole('img', { name: 'Bentuk F: 133211' })).toBeVisible();
-    await expect(page.getByText('barre penuh di fret 1')).toBeVisible();
 
     await page.getByRole('radio', { name: /^Efisien/ }).check();
     await page.getByRole('radio', { name: /^Fret 3/ }).check();
-    await expect(page.getByText('bentuk D dengan capo 3')).toBeVisible();
-    await expect(panel(page).getByRole('img', { name: 'Bentuk F: xx0232' })).toBeVisible();
+    // Dengan capo, nama chord ditulis sesuai bentuk yang ditekan (bunyi F = bentuk D di capo 3).
+    await expect(panel(page).locator('.capo-badge')).toHaveText('Capo 3');
+    await expect(panel(page).getByRole('img', { name: 'Bentuk D: xx0232' })).toBeVisible();
+    await expect(page.locator('.sheet .chord').first()).toHaveText('D');
     await page.waitForTimeout(450); // selesai animasi jari
     await page.screenshot({ path: `${SHOTS}/tahap4-capo3.png` });
 
     await page.reload();
     await expect(page.getByRole('heading', { level: 1, name: 'Pelan Saja' })).toBeVisible();
-    await expect(panel(page).getByRole('img', { name: 'Bentuk F: xx0232' })).toBeVisible();
+    await expect(panel(page).getByRole('img', { name: 'Bentuk D: xx0232' })).toBeVisible();
   });
 });
 

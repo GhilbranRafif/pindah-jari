@@ -21,12 +21,13 @@ export interface ChordSpec {
  * kata biasa yang kebetulan lolos tonal tidak dianggap chord.
  */
 const CHORD_TOKEN =
-  /^[A-G](#|b)?(maj|Maj|min|m|M|dim|aug|sus|add|\+|-|°|ø|\d|b|#|\(|\))*(\/[A-G](#|b)?)?$/;
+  /^[A-G](#|b)?(maj|Maj|min|m|M|dim|aug|sus|add|\+|-|°|ø|6\/9|\d|b|#|\(|\))*(\/[A-G](#|b)?)?$/;
 
 export function parseChord(name: string): ChordSpec | null {
   const trimmed = name.trim();
   if (!CHORD_TOKEN.test(trimmed)) return null;
-  const c = Chord.get(trimmed);
+  // "6/9" (G6/9, Gm6/9) umum di lembar chord; tonal hanya kenal ejaan "69" untuk versi minor.
+  const c = Chord.get(trimmed.replace('6/9', '69'));
   if (c.empty || !c.tonic) return null;
   const tonic = Note.chroma(c.tonic);
   if (tonic === undefined || Number.isNaN(tonic)) return null;

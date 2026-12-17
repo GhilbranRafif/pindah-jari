@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_OPTIONS, planSong, suggestCapos, type PlanOptions } from '../core/optimizer/plan';
 import { chordOccurrences, chordSequence, uniqueChords, withSourceCapo, type Song } from '../core/parser';
 import { normalizePlay, type PlaySettings } from '../core/play/timeline';
+import { sourceKey } from '../storage/sourceKey';
 import { deleteSong, getSong, listSongMeta, newId, saveSong, songMeta, type SongMeta, type SongSource, type StoredSong } from '../storage/db';
 import { LibraryView } from './library/LibraryView';
 import { QuickSwitcher } from './library/QuickSwitcher';
 import { useUgReceiver } from './useUgReceiver';
 import { ChordPanel } from './components/ChordPanel';
 import { ImportArea } from './components/ImportArea';
-import { PlanControls, ShapeStrip } from './components/PlanControls';
+import { PlanControls } from './components/PlanControls';
+import { CapoContext } from './chordName';
 import { SongSheet } from './components/SongSheet';
 import { DictionaryInspector } from './DictionaryInspector';
 import { Icon } from './components/Icon';
@@ -74,8 +76,12 @@ function Workspace({ stored, view, onOptions, onPlay, onView, onSourceCapo }: Wo
     return () => window.removeEventListener('keydown', onKey);
   }, [occurrences.length, view]);
 
+  return <CapoContext.Provider value={options.capo}>{body()}</CapoContext.Provider>;
+
+  function body() {
   if (view === 'latihan') return <PracticeView songId={stored.id} song={song} plan={plan} order={order} />;
   if (view === 'main') return <PlayView song={song} plan={plan} settings={normalizePlay(stored.play)} onSettings={onPlay} />;
+  const pick = (name: string) => setActive(occurrences.find((o) => o.name === name)?.index ?? 0);
 
   return (
     <div className="workspace">
@@ -106,14 +112,9 @@ function Workspace({ stored, view, onOptions, onPlay, onView, onSourceCapo }: Wo
             hasil terbaik yang ditemukan, belum tentu yang paling ringan.
           </p>
         )}
-        <ShapeStrip
-          plan={plan}
-          order={order}
-          onPick={(name) => setActive(occurrences.find((o) => o.name === name)?.index ?? 0)}
-        />
         {song.warnings.length > 0 && (
           <details className="warnings">
-            <summary>{song.warnings.length} catatan dari pembaca PDF</summary>
+            <summary>{song.warnings.length} catatan dari pembaca lagu</summary>
             <ul>
               {song.warnings.map((w) => (
                 <li key={w}>{w}</li>
@@ -123,9 +124,10 @@ function Workspace({ stored, view, onOptions, onPlay, onView, onSourceCapo }: Wo
         )}
         <SongSheet song={song} occurrences={occurrences} active={active} onSelect={setActive} unverified={unverified} />
       </div>
-      <ChordPanel plan={plan} occurrences={occurrences} active={active} />
+      <ChordPanel plan={plan} order={order} active={occurrences[active]?.name} onPick={pick} />
     </div>
   );
+  }
 }
 
 export function App() {
@@ -176,9 +178,26 @@ export function App() {
     );
   }, []);
 
-  const onImported = (song: Song, source: SongSource, fileName?: string) => {
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  const onImported = async (song: Song, source: SongSource, fileName?: string) => {
     const now = Date.now();
-    update({ id: newId(), song, source, fileName, importedAt: now, openedAt: now, options: initialOptions(song) });
+    const key = sourceKey(source, fileName, song);
+    const same = (library ?? []).find((m) => m.sourceKey === key);
+    const old = same && (await getSong(same.id));
+    if (old) {
+      // Lagu yang sama diimpor lagi: perbarui isinya, pertahankan pilihan bentuk, capo, dan pengaturan Main.
+      const options = old.song.sourceCapo === song.sourceCapo ? old.options : initialOptions(song);
+      update({ ...old, song, fileName, openedAt: now, options });
+      setNotice(`"${song.title || 'Tanpa judul'}" sudah ada di pustaka. Isinya diperbarui, tidak dibuat dobel.`);
+    } else {
+      update({ id: newId(), song, source, fileName, importedAt: now, openedAt: now, options: initialOptions(song) });
+    }
     setView('lagu');
   };
 
@@ -189,7 +208,7 @@ export function App() {
   const [receive, dismissReceive] = useUgReceiver(
     hash,
     library !== null,
-    (song, url) => onImported(song, 'ultimate-guitar', url),
+    (song, url) => void onImported(song, 'ultimate-guitar', url),
     clearHash,
   );
 
@@ -253,6 +272,11 @@ export function App() {
       {saveFailed && (
         <div className="receive-status gagal" role="alert">
           <span>Lagu belum tersimpan di laptop ini. Penyimpanan browser penuh atau diblokir; perubahan akan hilang saat halaman dimuat ulang.</span>
+        </div>
+      )}
+      {notice && (
+        <div className="receive-status" role="status">
+          <span>{notice}</span>
         </div>
       )}
       {receive && (

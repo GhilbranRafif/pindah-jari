@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Metronome } from '../../audio/metronome';
-import { diffShapes } from '../../core/optimizer/cost';
-import { explainParts } from '../../core/optimizer/explain';
 import type { SongPlan } from '../../core/optimizer/plan';
-import type { Song } from '../../core/parser';
-import { chordBeats } from '../../core/play/tapSync';
+import { uniqueChords, type Song } from '../../core/parser';
 import {
-  BPM_MAX, BPM_MIN, buildTimeline, durationSeconds, positionAt, type PlaySettings,
+  BPM_MAX, BPM_MIN, buildTimeline, DURATION_MAX, DURATION_MIN, durationSeconds, parseDuration, playBpm, positionAt,
+  type PlaySettings,
 } from '../../core/play/timeline';
-import { ChordDiagram } from '../components/ChordDiagram';
+import { useChordName } from '../chordName';
 import { Icon } from '../components/Icon';
+import { ShapeStrip } from '../components/PlanControls';
 import { sectionLabel } from '../components/SongSheet';
-import { fmtBpm, TapSession } from './TapSession';
 
 interface Props {
   song: Song;
@@ -27,18 +25,26 @@ function mmss(sec: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+function fmtBpm(bpm: number): string {
+  return Number.isInteger(bpm) ? String(bpm) : bpm.toFixed(1).replace('.', ',');
+}
+
 function isTyping(t: EventTarget | null): boolean {
   return t instanceof HTMLElement && !!t.closest('input, select, textarea, dialog');
 }
 
 /** Mode Main: lirik bergulir mengikuti tempo, chord menyala tepat waktu, mode panggung. */
 export function PlayView({ song, plan, settings, onSettings }: Props) {
-  const synced = useMemo(() => chordBeats(song, settings.sync), [song, settings.sync]);
   const tl = useMemo(
-    () => buildTimeline(song, settings, synced.beats),
-    [song, settings.beatsPerBar, settings.barsPerLine, synced], // eslint-disable-line react-hooks/exhaustive-deps
+    () => buildTimeline(song, settings),
+    [song, settings.beatsPerBar, settings.barsPerLine], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const [tapping, setTapping] = useState(false);
+  const nm = useChordName();
+  const order = useMemo(() => uniqueChords(song), [song]);
+  /** Tempo yang dipakai: dari durasi lagu bila diisi, kalau tidak dari BPM. */
+  const bpm = playBpm(tl, settings);
+  const bpmRef = useRef(bpm);
+  bpmRef.current = bpm;
   const [beat, setBeat] = useState(0);
   const [status, setStatus] = useState<Status>('siap');
   const [countIn, setCountIn] = useState(0);
@@ -100,7 +106,7 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
       setStatus(countBeats > 0 ? 'masuk' : 'main');
       setCountIn(countBeats);
       const m = new Metronome({
-        bpmAt: () => settingsRef.current.bpm,
+        bpmAt: () => bpmRef.current,
         beatsPerBar: s.beatsPerBar,
         sound: () => settingsRef.current.click,
         onBeat: (b) => {
@@ -166,9 +172,15 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
   );
 
   const setBpm = useCallback(
-    (bpm: number) =>
-      onSettings({ ...settingsRef.current, bpm: Math.min(BPM_MAX, Math.max(BPM_MIN, Math.round(bpm * 10) / 10)) }),
-    [onSettings],
+    (next: number) => {
+      const s = settingsRef.current;
+      if (s.duration) {
+        // Durasi diisi: tombol tempo memendekkan/memanjangkan durasi.
+        const d = Math.round((tl.totalBeats * 60) / Math.max(1, next));
+        onSettings({ ...s, duration: Math.min(DURATION_MAX, Math.max(DURATION_MIN, d)) });
+      } else onSettings({ ...s, bpm: Math.min(BPM_MAX, Math.max(BPM_MIN, Math.round(next * 10) / 10)) });
+    },
+    [onSettings, tl.totalBeats],
   );
 
   const enterStage = useCallback(async () => {
@@ -195,13 +207,13 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
   // Keyboard: spasi main/jeda, panah kiri/kanan pindah baris, atas/bawah tempo, P panggung.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (tapping || isTyping(e.target)) return;
+      if (isTyping(e.target)) return;
       const cur = Math.max(0, pos.line);
       if (e.key === ' ') toggle();
       else if (e.key === 'ArrowRight') seekLine(cur + 1);
       else if (e.key === 'ArrowLeft') seekLine(pos.lineProgress > 0.25 || pos.line < 0 ? cur : cur - 1);
-      else if (e.key === 'ArrowUp') setBpm(settingsRef.current.bpm + 5);
-      else if (e.key === 'ArrowDown') setBpm(settingsRef.current.bpm - 5);
+      else if (e.key === 'ArrowUp') setBpm(bpmRef.current + 5);
+      else if (e.key === 'ArrowDown') setBpm(bpmRef.current - 5);
       else if (e.key === 'p' || e.key === 'P') (stage ? exitStage : enterStage)();
       else if (e.key === 'Escape' && stage) exitStage();
       else return;
@@ -209,13 +221,7 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggle, seekLine, setBpm, pos.line, pos.lineProgress, stage, enterStage, exitStage, tapping]);
-
-  const openTapping = useCallback(() => {
-    stop();
-    setStatus((st) => (st === 'siap' ? st : 'jeda'));
-    setTapping(true);
-  }, [stop]);
+  }, [toggle, seekLine, setBpm, pos.line, pos.lineProgress, stage, enterStage, exitStage]);
 
   // Gulir halus: posisi pecahan dihitung tiap frame dari ketukan terakhir.
   useEffect(() => {
@@ -244,12 +250,9 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
 
   const curChord = pos.chord >= 0 ? chordIndexOf.get(pos.chord) : undefined;
   const nextChord = pos.next >= 0 ? chordIndexOf.get(pos.next) : undefined;
-  const a = curChord ? plan.shapes.get(curChord.name) : undefined;
-  const b = nextChord ? plan.shapes.get(nextChord.name) : undefined;
   const beatsToNext = Math.ceil(pos.beatsToNext);
-  const changing = nextChord && curChord && nextChord.name !== curChord.name;
-  const total = durationSeconds(tl, settings.bpm);
-  const elapsed = (Math.max(0, beat) * 60) / settings.bpm;
+  const total = durationSeconds(tl, bpm);
+  const elapsed = (Math.max(0, beat) * 60) / bpm;
   const beatInBar = ((beat % bar) + bar) % bar;
 
   if (tl.lines.length === 0) {
@@ -289,7 +292,7 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
           </button>
           <div className="bpm">
             <span className="bpm-num" data-testid="play-bpm">
-              {fmtBpm(settings.bpm)}
+              {fmtBpm(Math.round(bpm * 10) / 10)}
             </span>
             <span className="bpm-unit">BPM</span>
           </div>
@@ -302,33 +305,20 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
             aria-label="Tempo (BPM)"
             min={BPM_MIN}
             max={BPM_MAX}
-            value={settings.bpm}
+            value={Math.round(bpm)}
             onChange={(e) => setBpm(Number(e.target.value))}
           />
         </div>
 
-        <div className="tap-entry">
-          <button className="ghost-btn" onClick={openTapping}>
-            <Icon name="tap" size={18} />
-            {settings.sync ? 'Ketuk ulang tempo' : 'Ketuk tempo lagu'}
-          </button>
-          {settings.sync ? (
-            <p className="tap-status" data-testid="tap-status">
-              Jadwal dari ketukanmu
-              <button
-                className="link-btn"
-                onClick={() => {
-                  const { sync: _drop, ...rest } = settings;
-                  onSettings(rest);
-                }}
-              >
-                Hapus
-              </button>
-            </p>
-          ) : (
-            <p className="tap-status quiet">Jadwal masih tebakan</p>
-          )}
-        </div>
+        <DurationField
+          key={settings.duration ?? 'kosong'}
+          duration={settings.duration}
+          total={total}
+          onChange={(duration) => {
+            const { duration: _drop, ...rest } = settings;
+            onSettings(duration ? { ...rest, duration } : rest);
+          }}
+        />
 
         <div className="play-opts">
           <label className="opt">
@@ -344,7 +334,7 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
               ))}
             </select>
           </label>
-          <label className="opt" title={settings.sync ? 'Hanya untuk bagian yang belum diketuk' : undefined}>
+          <label className="opt">
             Birama per baris
             <select
               value={settings.barsPerLine}
@@ -422,7 +412,7 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
                               className={`pchord${cls}${plan.shapes.has(c.name) ? '' : ' unverified'}`}
                               style={{ left: `${c.col}ch` }}
                             >
-                              {c.name}
+                              {nm(c.name)}
                             </span>
                           );
                         })}
@@ -451,59 +441,26 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
             ))}
           </div>
 
-          <section className="play-now" aria-label="Chord sekarang">
-            <p className="label">Sekarang</p>
-            {curChord ? (
-              <>
-                <p key={`n${pos.chord}`} className="chordname huge pop">
-                  {curChord.name}
-                </p>
-                {a ? (
-                  <ChordDiagram shape={a} label={`Bentuk ${curChord.name}`} />
-                ) : (
-                  <p className="unverified-note">Belum ada bentuk terverifikasi.</p>
-                )}
-              </>
-            ) : (
-              <p className="chordname huge dim">–</p>
-            )}
-          </section>
-
-          <section className="play-next" aria-label="Chord berikutnya">
+          <p className="play-next-line" aria-label="Chord berikutnya">
             {nextChord ? (
               <>
-                <div className="next-head">
-                  <p className="label">Berikutnya</p>
-                  <span className="chordname">{nextChord.name}</span>
-                  <span className={`countdown${beatsToNext <= 1 ? ' hot' : ''}`} data-testid="countdown">
-                    {beatsToNext} ketuk
-                  </span>
-                </div>
-                {a && b && changing ? (
-                  <div className="move">
-                    <ChordDiagram shape={b} from={a} size="md" label={`Perpindahan ${curChord!.name} ke ${nextChord.name}`} />
-                    <ul className="steps">
-                      {explainParts(diffShapes(a, b))
-                        .slice(0, 3)
-                        .map((s) => (
-                          <li key={s} className={s.includes(' tetap') ? 'keep' : undefined}>
-                            {s.charAt(0).toUpperCase() + s.slice(1)}
-                          </li>
-                        ))}
-                    </ul>
-                  </div>
-                ) : !changing && curChord ? (
-                  <p className="quiet small">Chord sama, petik ulang.</p>
-                ) : b ? (
-                  <ChordDiagram shape={b} size="md" label={`Bentuk ${nextChord.name}`} />
-                ) : (
-                  <p className="unverified-note">Belum ada bentuk terverifikasi.</p>
-                )}
+                <span className="label">Berikutnya</span>
+                <span className="chordname">{nm(nextChord.name)}</span>
+                <span className={`countdown${beatsToNext <= 1 ? ' hot' : ''}`} data-testid="countdown">
+                  {beatsToNext} ketuk
+                </span>
               </>
             ) : (
-              <p className="quiet">Chord terakhir.</p>
+              <span className="label">Chord terakhir</span>
             )}
-          </section>
+          </p>
+          <ShapeStrip
+            plan={plan}
+            order={order}
+            size="md"
+            active={curChord?.name}
+            next={nextChord && nextChord.name !== curChord?.name && beatsToNext <= 2 ? nextChord.name : undefined}
+          />
 
           <p className="play-time" aria-label="Waktu">
             <span>{mmss(elapsed)}</span> / {mmss(total)}
@@ -516,17 +473,6 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
           <span key={countIn}>{countIn}</span>
         </div>
       )}
-      {tapping && (
-        <TapSession
-          song={song}
-          beatsPerBar={settings.beatsPerBar}
-          onClose={() => setTapping(false)}
-          onApply={(sync) => {
-            onSettings({ ...settings, sync, bpm: sync.bpm, beatsPerBar: sync.beatsPerBar });
-            setTapping(false);
-          }}
-        />
-      )}
       {stage && (
         <p className="stage-hint">
           <kbd>Spasi</kbd> main/jeda <kbd>←</kbd>
@@ -534,6 +480,45 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
           <kbd>↓</kbd> tempo <kbd>Esc</kbd> keluar
         </p>
       )}
+    </div>
+  );
+}
+
+/** Durasi lagu asli (m:dd). Diisi = gulir dari awal sampai akhir lagu tepat sepanjang durasi ini. */
+function DurationField({ duration, total, onChange }: { duration?: number; total: number; onChange: (d?: number) => void }) {
+  const [text, setText] = useState(duration ? mmss(duration) : '');
+  const parsed = text.trim() === '' ? undefined : parseDuration(text);
+  const commit = () => {
+    if (parsed === null) return;
+    if (parsed !== duration) onChange(parsed);
+  };
+  return (
+    <div className="duration">
+      <label className="duration-field">
+        Durasi lagu
+        <input
+          type="text"
+          inputMode="numeric"
+          placeholder={mmss(total)}
+          value={text}
+          aria-invalid={parsed === null}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              commit();
+              (e.target as HTMLInputElement).blur();
+            }
+          }}
+        />
+      </label>
+      <p className="duration-status" data-testid="duration-status">
+        {parsed === null
+          ? 'Tulis seperti 4:05'
+          : duration
+            ? 'Gulir mengikuti durasi lagu'
+            : 'Isi durasi lagu aslinya agar gulir pas'}
+      </p>
     </div>
   );
 }

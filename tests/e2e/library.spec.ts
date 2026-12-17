@@ -78,20 +78,23 @@ test('pustaka: dikelompokkan per artis, cari, dan Ctrl+K', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Pustaka/ })).toContainText('5');
 });
 
-test('lembar asli bercapo: chord jadi bunyi asli dan capo awal ikut lembar', async ({ page }) => {
+test('lembar asli bercapo: capo awal ikut lembar, nama chord seperti di lembar, tanpa capo = bunyi asli', async ({ page }) => {
   await page.goto('/');
   await pasteSong(page, 'Lagu Capo', 'Uji', 'Em   G\nkata kata\nD    A7sus4\nkata lagi');
-  await expect(page.locator('.strip-item .chordname')).toHaveText(['Em', 'G', 'D', 'A7sus4']);
+  const names = page.locator('.panel .strip-item .chordname');
+  await expect(names).toHaveText(['Em', 'G', 'D', 'A7sus4']);
 
+  // Lembar ditulis untuk capo 2: main dengan capo 2, nama tetap nama bentuk di lembar.
   await page.getByLabel('Lembar asli').selectOption('2');
-  await expect(page.locator('.strip-item .chordname')).toHaveText(['F#m', 'A', 'E', 'B7sus4']);
-  await expect(page.getByRole('complementary', { name: 'Bentuk chord' })).toContainText('bentuk Em dengan capo 2');
+  await expect(page.locator('.panel .capo-badge')).toHaveText('Capo 2');
+  await expect(names).toHaveText(['Em', 'G', 'D', 'A7sus4']);
   await settle(page);
   await page.screenshot({ path: `${SHOTS}/tahap10-capo-lembar.png` });
 
-  // Kembali ke tanpa capo: nama chord pulih.
-  await page.getByLabel('Lembar asli').selectOption('0');
-  await expect(page.locator('.strip-item .chordname')).toHaveText(['Em', 'G', 'D', 'A7sus4']);
+  // Dimainkan tanpa capo: nama chord = bunyi asli (seperti versi tanpa capo di UG).
+  await page.getByLabel('Capo lain').selectOption('0');
+  await expect(names).toHaveText(['F#m', 'A', 'E', 'B7sus4']);
+  await expect(page.locator('.panel .capo-badge')).toHaveCount(0);
 });
 
 test('migrasi database versi 2: lagu lama tetap ada di pustaka', async ({ page }) => {
@@ -139,4 +142,42 @@ test('slash chord dan chord perluasan punya bentuk terverifikasi', async ({ page
   await expect(page.locator('.strip-missing')).toHaveCount(0);
   await settle(page);
   await page.screenshot({ path: `${SHOTS}/tahap11-slash.png` });
+});
+
+test('baris lirik panjang tidak menimpa lirik lain', async ({ page }) => {
+  await page.goto('/');
+  const long = 'Karena sekarang aku melihat semua orang yang sayang padaku tapi aku tetap merasa sendiri';
+  // Beberapa bagian agar lembar memakai dua kolom seperti lagu sungguhan.
+  const part = (name: string) => [`[${name}]`, 'E      A', 'satu dua tiga', 'B      E', 'empat lima enam', ''];
+  const lines = ['[Verse 1]', 'E', 'kata pendek', `E7${' '.repeat(70)}A`, long, 'A6   B', 'bait lain', '',
+    ...part('Chorus'), ...part('Verse 2'), ...part('Bridge'), ...part('Outro')];
+  await pasteSong(page, 'Lirik Panjang', 'Uji', lines.join('\n'));
+  // Lebar besar (dua kolom) sampai laptop kecil (satu kolom): tidak ada baris yang menimpa baris lain
+  // atau terpotong di balik panel kanan.
+  for (const width of [1920, 1366, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(150);
+    const boxes = await page.locator('.sheet .row').evaluateAll((rows) =>
+      rows.map((r) => {
+        // Lebar sebenarnya isi baris (lirik dan chord), bukan lebar kotak kolom.
+        const parts = [...r.querySelectorAll('.lyric, .chord')].map((e) => {
+          // Kotak teks itu sendiri: kotak <p> tidak mencakup teks yang meluber keluar kolom.
+          const range = document.createRange();
+          range.selectNodeContents(e);
+          return range.getBoundingClientRect();
+        });
+        return { left: Math.min(...parts.map((b) => b.left)), right: Math.max(...parts.map((b) => b.right)), top: r.getBoundingClientRect().top, bottom: r.getBoundingClientRect().bottom };
+      }),
+    );
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i]!, b = boxes[j]!;
+        const overlap = a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        expect(overlap, `lebar ${width}: baris ${i} dan ${j} bertumpuk`).toBe(false);
+      }
+    const sheetRight = await page.locator('.sheet').evaluate((e) => e.getBoundingClientRect().right);
+    for (const b of boxes) expect(b.right, `lebar ${width}: baris keluar dari lembar`).toBeLessThanOrEqual(sheetRight + 1);
+  }
+  await settle(page);
+  await page.screenshot({ path: `${SHOTS}/lirik-panjang.png` });
 });
