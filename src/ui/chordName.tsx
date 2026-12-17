@@ -1,11 +1,20 @@
 import { createContext, useContext } from 'react';
-import { shapeLabel } from '../core/music/shapeLabel';
 
-/** Capo yang sedang dipakai rencana; semua nama chord di UI ditulis relatif capo ini. */
-export const CapoContext = createContext(0);
+export interface ChordNames {
+  /** Nama yang ditampilkan: bentuk yang ditekan relatif capo main (seperti lembar UG). */
+  shown: (name: string) => string;
+  /** Nama bunyi asli (dieja satu kunci), untuk keterangan "bunyi ..." saat memakai capo. */
+  sounding: (name: string) => string;
+}
 
-/** Fungsi nama chord tampilan (bentuk yang ditekan) untuk capo aktif. */
+const same = (n: string) => n;
+export const ChordNamesContext = createContext<ChordNames>({ shown: same, sounding: same });
+
+/** Fungsi nama chord tampilan untuk capo aktif. */
 export function useChordName(): (name: string) => string {
-  const capo = useContext(CapoContext);
-  return (name) => shapeLabel(name, capo);
+  return useContext(ChordNamesContext).shown;
+}
+
+export function useChordNames(): ChordNames {
+  return useContext(ChordNamesContext);
 }

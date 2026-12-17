@@ -20,7 +20,8 @@ export function ChordPanel({ plan, order, active, onPick }: Props) {
       </h2>
       {capo > 0 && (
         <p className="capo-note">
-          Nama chord ditulis sesuai bentuk yang ditekan dengan capo di fret {capo}, sama seperti lembar Ultimate Guitar.
+          Pasang capo di fret {capo}. Nama chord ditulis sesuai bentuk yang ditekan, seperti di Ultimate Guitar; nada
+          yang terdengar tertulis di bawahnya.
         </p>
       )}
       {order.length > 0 ? (

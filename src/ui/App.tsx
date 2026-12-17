@@ -10,7 +10,8 @@ import { useUgReceiver } from './useUgReceiver';
 import { ChordPanel } from './components/ChordPanel';
 import { ImportArea } from './components/ImportArea';
 import { PlanControls } from './components/PlanControls';
-import { CapoContext } from './chordName';
+import { ChordNamesContext, type ChordNames } from './chordName';
+import { displayNames } from '../core/music/shapeLabel';
 import { SongSheet } from './components/SongSheet';
 import { DictionaryInspector } from './DictionaryInspector';
 import { Icon } from './components/Icon';
@@ -38,6 +39,68 @@ interface WorkspaceProps {
   onSourceCapo: (capo: number) => void;
 }
 
+/**
+ * Capo lembar: keterangan tentang SUMBER (lembar ditulis untuk capo berapa), bukan capo yang dipasang.
+ * Ditampilkan sebagai teks; mengubahnya menggeser nada seluruh lagu, jadi hanya lewat "ubah" yang
+ * menjelaskan akibatnya. Lagu UG memakai data UG dan tidak bisa diubah.
+ */
+function SheetCapo({ capo, fromUg, onChange }: { capo?: number; fromUg: boolean; onChange: (c: number) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(capo ?? 0);
+  const text = capo === undefined ? 'capo tidak tertulis, dianggap tanpa capo' : capo === 0 ? 'tanpa capo' : `capo ${capo}`;
+  if (!editing) {
+    return (
+      <p className="source-capo" data-testid="sheet-capo">
+        {fromUg ? 'Lembar UG' : 'Lembar'}: {text}
+        {!fromUg && (
+          <button
+            className="link-btn"
+            onClick={() => {
+              setValue(capo ?? 0);
+              setEditing(true);
+            }}
+          >
+            ubah
+          </button>
+        )}
+      </p>
+    );
+  }
+  return (
+    <div className="source-capo editing" role="group" aria-label="Ubah capo lembar">
+      <label>
+        Lembar ini ditulis dengan
+        <select value={value} onChange={(e) => setValue(Number(e.target.value))}>
+          <option value={0}>tanpa capo</option>
+          {Array.from({ length: 11 }, (_, i) => (
+            <option key={i + 1} value={i + 1}>
+              capo {i + 1}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="quiet small">
+        Samakan dengan keterangan capo di lembar aslinya. Ini mengubah nada seluruh lagu; untuk main dengan capo
+        lain, pakai pilihan Capo di bawah.
+      </p>
+      <div className="actions">
+        <button className="ghost-btn" onClick={() => setEditing(false)}>
+          Batal
+        </button>
+        <button
+          className="primary"
+          onClick={() => {
+            onChange(value);
+            setEditing(false);
+          }}
+        >
+          Simpan
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Capo yang bisa dipilih untuk dimainkan (sama dengan rentang saran capo). */
 const MAX_PLAY_CAPO = 7;
 
@@ -54,10 +117,16 @@ function Workspace({ stored, view, onOptions, onPlay, onView, onSourceCapo }: Wo
   const order = useMemo(() => uniqueChords(song), [song]);
   const plan = useMemo(() => planSong(seq, options), [seq, options]);
   const suggestions = useMemo(
-    () => suggestCapos(seq, { preset: options.preset, barreChallenge: options.barreChallenge }),
+    () => suggestCapos(seq, { preset: options.preset, barreChallenge: options.barreChallenge }, 8),
     [seq, options.preset, options.barreChallenge],
   );
   const unverified = useMemo(() => new Set(plan.unverified), [plan]);
+  const sourceCapo = song.sourceCapo ?? 0;
+  const names = useMemo<ChordNames>(() => {
+    const shown = displayNames(seq, options.capo, sourceCapo);
+    const sounding = displayNames(seq, 0, sourceCapo);
+    return { shown: (n) => shown.get(n) ?? n, sounding: (n) => sounding.get(n) ?? n };
+  }, [seq, options.capo, sourceCapo]);
   const [active, setActive] = useState(0);
 
   useEffect(() => setActive(0), [stored.id]);
@@ -76,7 +145,7 @@ function Workspace({ stored, view, onOptions, onPlay, onView, onSourceCapo }: Wo
     return () => window.removeEventListener('keydown', onKey);
   }, [occurrences.length, view]);
 
-  return <CapoContext.Provider value={options.capo}>{body()}</CapoContext.Provider>;
+  return <ChordNamesContext.Provider value={names}>{body()}</ChordNamesContext.Provider>;
 
   function body() {
   if (view === 'latihan') return <PracticeView songId={stored.id} song={song} plan={plan} order={order} />;
@@ -89,23 +158,17 @@ function Workspace({ stored, view, onOptions, onPlay, onView, onSourceCapo }: Wo
         <header className="song-head">
           <h1>{song.title || 'Tanpa judul'}</h1>
           {song.artist && <p className="artist">{song.artist}</p>}
-          <label className="source-capo" title="Chord di lembar asli ditulis sebagai bentuk relatif capo ini">
-            Lembar asli
-            <select value={song.sourceCapo ?? 0} onChange={(e) => onSourceCapo(Number(e.target.value))}>
-              <option value={0}>tanpa capo</option>
-              {Array.from({ length: 11 }, (_, i) => (
-                <option key={i + 1} value={i + 1}>
-                  capo {i + 1}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SheetCapo
+            capo={song.sourceCapo}
+            fromUg={stored.source === 'ultimate-guitar'}
+            onChange={onSourceCapo}
+          />
           <button className="primary cta" onClick={() => onView('main')}>
             <Icon name="play" size={18} />
             Main lagu ini
           </button>
         </header>
-        <PlanControls options={options} suggestions={suggestions} onChange={onOptions} />
+        <PlanControls options={options} suggestions={suggestions} sheetCapo={song.sourceCapo ?? 0} onChange={onOptions} />
         {!plan.exact && (
           <p className="plan-note">
             Lagu ini punya sangat banyak chord, jadi pencarian dihentikan lebih awal. Bentuk di bawah adalah
@@ -302,7 +365,7 @@ export function App() {
           onPlay={(play) => update({ ...current, play })}
           onView={go}
           onSourceCapo={(capo) => {
-            const song = withSourceCapo(current.song, capo);
+            const song = { ...withSourceCapo(current.song, capo), sourceCapo: capo };
             update({ ...current, song, options: { ...current.options, capo: initialOptions(song).capo } });
           }}
         />

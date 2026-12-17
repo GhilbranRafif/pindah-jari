@@ -103,10 +103,13 @@ test('lagu UG bercapo terbuka dengan capo yang sama dan chord bunyi asli', async
   await expect(app.getByRole('heading', { level: 1, name: 'Lagu Uji' })).toBeVisible();
   // Lembar: Am F C G dengan capo 2. Dimainkan dengan capo 2, nama chord sama dengan lembar UG.
   await expect(app.locator('.strip-item .chordname')).toHaveText(['Am', 'F', 'C', 'G']);
-  await expect(app.getByLabel('Lembar asli')).toHaveValue('2');
+  // Capo lembar dari data UG tidak bisa diubah (mengubahnya menggeser nada seluruh lagu).
+  await expect(app.getByTestId('sheet-capo')).toHaveText('Lembar UG: capo 2');
+  await expect(app.getByTestId('sheet-capo').getByRole('button', { name: 'ubah' })).toHaveCount(0);
+  await expect(app.locator('.panel .strip-item .sounding')).toHaveText(['bunyi Bm', 'bunyi G', 'bunyi D', 'bunyi A']);
   await expect(app.locator('.panel .capo-badge')).toHaveText('Capo 2');
   // Tanpa capo: bunyi asli Bm G D A.
-  await app.getByLabel('Capo lain').selectOption('0');
+  await app.getByRole('radio', { name: /^Tanpa capo/ }).check();
   await expect(app.locator('.strip-item .chordname')).toHaveText(['Bm', 'G', 'D', 'A']);
 });
 

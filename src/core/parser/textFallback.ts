@@ -2,6 +2,7 @@
  * Cadangan: teks tempel berformat chord-di-atas-lirik. Tanpa info font, sehingga
  * baris chord hanya dikenali bila SEMUA tokennya lolos tata bahasa chord.
  */
+import { applySheetCapo } from './capo';
 import { parseChord } from '../music/chordName';
 import { assembleSections, tokenize, type ClassifiedLine } from './assemble';
 import type { Song } from './song';
@@ -37,10 +38,10 @@ export function parseChordText(text: string, meta: { title?: string; artist?: st
       lines.push({ kind: 'lyric', text: line });
     }
   }
-  return {
+  return applySheetCapo({
     title: meta.title ?? '',
     artist: meta.artist ?? '',
     sections: assembleSections(lines),
     warnings: [],
-  };
+  });
 }

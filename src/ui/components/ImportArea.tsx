@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { parseChordText, type Song } from '../../core/parser';
+import { capoInLine, parseChordText, withSourceCapo, type Song } from '../../core/parser';
 import type { SongSource } from '../../storage/db';
 import { UgDialog } from './UgDialog';
 
@@ -23,6 +23,10 @@ export function ImportArea({ onImported, variant }: Props) {
   const [title, setTitle] = useState('');
   const [artist, setArtist] = useState('');
   const [text, setText] = useState('');
+  /** Capo lembar pilihan pengguna; null = ikut keterangan capo di teks (atau tanpa capo). */
+  const [capo, setCapo] = useState<number | null>(null);
+  const textCapo = text.split(/\r?\n/).map(capoInLine).find((c) => c !== null) ?? null;
+  const sheetCapo = capo ?? textCapo ?? 0;
 
   async function onFile(file: File | undefined) {
     if (!file) return;
@@ -74,8 +78,10 @@ export function ImportArea({ onImported, variant }: Props) {
         method="dialog"
         onSubmit={() => {
           if (!text.trim()) return;
-          onImported(parseChordText(text, { title, artist }), 'teks');
+          const song = parseChordText(text, { title, artist });
+          onImported({ ...withSourceCapo(song, sheetCapo), sourceCapo: sheetCapo }, 'teks');
           setText('');
+          setCapo(null);
           setTitle('');
           setArtist('');
         }}
@@ -95,6 +101,18 @@ export function ImportArea({ onImported, variant }: Props) {
         <label>
           Teks
           <textarea rows={14} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
+        </label>
+        <label className="capo-ask">
+          Lembar ini memakai capo
+          <select value={sheetCapo} onChange={(e) => setCapo(Number(e.target.value))}>
+            <option value={0}>tanpa capo</option>
+            {Array.from({ length: 11 }, (_, i) => (
+              <option key={i + 1} value={i + 1}>
+                capo {i + 1}
+              </option>
+            ))}
+          </select>
+          <small>{capo === null && textCapo !== null ? 'terbaca dari teks' : 'lihat keterangan capo di lembar aslinya'}</small>
         </label>
         <div className="actions">
           <button type="button" className="ghost-btn" onClick={() => dialog.current?.close()}>

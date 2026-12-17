@@ -14,3 +14,4 @@ export type { PdfJsLib } from './pdfExtract';
 export async function parseUltimateGuitarPdf(data: Uint8Array, pdfjs: PdfJsLib): Promise<Song> {
   return layoutSong(await extractPdfText(data, pdfjs));
 }
+export { applySheetCapo, capoInLine } from './capo';

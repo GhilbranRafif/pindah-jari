@@ -1,6 +1,6 @@
 import type { CapoSuggestion, PlanOptions, SongPlan } from '../../core/optimizer/plan';
 import { PRESET_LABELS, type PresetId } from '../../core/optimizer/weights';
-import { useChordName } from '../chordName';
+import { useChordNames } from '../chordName';
 import { ChordDiagram } from './ChordDiagram';
 
 const PRESET_HINT: Record<PresetId, string> = {
@@ -11,7 +11,10 @@ const PRESET_HINT: Record<PresetId, string> = {
 
 interface Props {
   options: PlanOptions;
+  /** Semua capo yang layak, urut dari paling ringan. */
   suggestions: CapoSuggestion[];
+  /** Capo tempat lembar ditulis: selalu ditawarkan, diberi tanda "seperti lembar". */
+  sheetCapo: number;
   onChange: (o: PlanOptions) => void;
 }
 
@@ -22,7 +25,19 @@ function savingText(s: CapoSuggestion): string {
   return 'sama';
 }
 
-export function PlanControls({ options, suggestions, onChange }: Props) {
+/**
+ * Pilihan capo: capo lembar dan tanpa capo selalu ada (seperti tombol capo di UG),
+ * ditambah capo paling ringan lainnya sampai empat pilihan.
+ */
+function capoChoices(all: CapoSuggestion[], sheetCapo: number): CapoSuggestion[] {
+  const must = [sheetCapo, 0];
+  const picked = all.filter((s) => must.includes(s.capo));
+  for (const s of all) if (picked.length < 4 && !picked.includes(s)) picked.push(s);
+  return picked.sort((a, b) => (a.capo === sheetCapo ? -1 : b.capo === sheetCapo ? 1 : a.capo - b.capo));
+}
+
+export function PlanControls({ options, suggestions: all, sheetCapo, onChange }: Props) {
+  const suggestions = capoChoices(all, sheetCapo);
   const inSuggestions = suggestions.some((s) => s.capo === options.capo);
   return (
     <div className="controls-bar">
@@ -60,7 +75,7 @@ export function PlanControls({ options, suggestions, onChange }: Props) {
               onChange={() => onChange({ ...options, capo: s.capo })}
             />
             <span>{s.capo === 0 ? 'Tanpa capo' : `Fret ${s.capo}`}</span>
-            <small>{savingText(s)}</small>
+            <small>{s.capo === sheetCapo ? `seperti lembar${s.capo === 0 ? '' : `, ${savingText(s)}`}` : savingText(s)}</small>
           </label>
         ))}
         <select
@@ -94,7 +109,8 @@ interface StripProps {
 
 /** Semua bentuk chord yang dipakai lagu, nama ditulis relatif capo seperti lembar UG. */
 export function ShapeStrip({ plan, order, active, next, onPick, size = 'sm' }: StripProps) {
-  const nm = useChordName();
+  const names = useChordNames();
+  const nm = names.shown;
   return (
     <div className="strip" aria-label="Bentuk di lagu ini">
       {order.map((name) => {
@@ -108,6 +124,7 @@ export function ShapeStrip({ plan, order, active, next, onPick, size = 'sm' }: S
               <span className="strip-missing">belum ada bentuk terverifikasi</span>
             )}
             <span className="chordname">{nm(name)}</span>
+            {names.sounding(name) !== nm(name) && <span className="sounding">bunyi {names.sounding(name)}</span>}
           </>
         );
         return onPick ? (

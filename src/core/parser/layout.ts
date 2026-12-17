@@ -3,6 +3,7 @@
  * Langkah: judul/artis dari baris teratas halaman 1, pisah kolom, kelompokkan
  * baris per y, hitung kolom karakter dari x (font monospace), klasifikasi baris.
  */
+import { applySheetCapo } from './capo';
 import { parseChord } from '../music/chordName';
 import { assembleSections, tokenize, type ClassifiedLine } from './assemble';
 import type { PdfPageText, PdfTextItem } from './pdfExtract';
@@ -155,5 +156,5 @@ export function layoutSong(pages: readonly PdfPageText[]): Song {
     }
   });
 
-  return { title, artist, sections: assembleSections(classified), warnings };
+  return applySheetCapo({ title, artist, sections: assembleSections(classified), warnings });
 }
