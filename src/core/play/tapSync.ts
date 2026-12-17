@@ -196,5 +196,8 @@ export function normalizeTapSync(v: unknown): TapSync | undefined {
   if (o.taps[0] !== 0 || o.taps.some((t, i) => i > 0 && !(t > o.taps![i - 1]!))) return undefined;
   if (!ok(o.bpm) || o.bpm < 20 || o.bpm > 400) return undefined;
   const bar = ok(o.beatsPerBar) ? Math.min(7, Math.max(2, Math.round(o.beatsPerBar))) : 4;
+  // Data yang sudah valid dikembalikan apa adanya: objek baru tiap render membuat
+  // jadwal Mode Main dianggap berubah dan pemutaran berhenti saat tempo diubah.
+  if (bar === o.beatsPerBar && Object.keys(o).length === 3) return o as TapSync;
   return { taps: [...o.taps], bpm: o.bpm, beatsPerBar: bar };
 }

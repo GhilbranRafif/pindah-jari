@@ -9,6 +9,12 @@ import type { Weights } from './weights';
 
 /** Maksimum kandidat per chord (yang termurah biaya bentuknya). */
 export const MAX_CANDIDATES = 10;
+/**
+ * Batas simpul pencarian. Lagu biasa (<= 24 chord unik) selesai jauh di bawahnya;
+ * lagu dengan sangat banyak chord berhenti di sini dengan hasil terbaik sejauh
+ * ini (exact = false) daripada membekukan aplikasi. Tetap deterministik.
+ */
+export const MAX_NODES = 50_000;
 
 export interface SongProfile {
   /** Chord unik, urutan kemunculan pertama. */
@@ -49,6 +55,8 @@ export interface Problem {
   weights: Weights;
   /** Capo (untuk biaya posisi tinggi absolut). */
   capo?: number;
+  /** Batas simpul; bawaan MAX_NODES. */
+  maxNodes?: number;
 }
 
 export interface Solution {
@@ -57,6 +65,8 @@ export interface Solution {
   cost: number;
   /** Jumlah simpul yang dikunjungi (untuk laporan). */
   nodes: number;
+  /** false = pencarian dihentikan oleh batas simpul; hasil terbaik yang ditemukan. */
+  exact: boolean;
 }
 
 interface Prepared {
@@ -124,7 +134,7 @@ function evaluatePrepared(pr: Prepared, choice: readonly number[]): number {
 export function branchAndBound(p: Problem): Solution {
   const pr = prepare(p);
   const { n } = pr;
-  if (n === 0) return { choice: [], cost: 0, nodes: 0 };
+  if (n === 0) return { choice: [], cost: 0, nodes: 0, exact: true };
   if (pr.cand.some((c) => c.length === 0)) throw new Error('Setiap chord butuh minimal satu kandidat');
 
   // Urutan: chord dengan bobot perpindahan terbesar dulu; seri -> urutan lagu.
@@ -136,6 +146,8 @@ export function branchAndBound(p: Problem): Solution {
   let best = Infinity;
   let bestChoice: number[] = [];
   let nodes = 0;
+  const maxNodes = p.maxNodes ?? MAX_NODES;
+  let exact = true;
 
   const bound = (depth: number, partial: number): number => {
     let lb = partial;
@@ -161,6 +173,11 @@ export function branchAndBound(p: Problem): Solution {
   };
 
   const dfs = (depth: number, partial: number) => {
+    // Hentikan hanya setelah ada solusi lengkap (cabang pertama selalu sampai daun).
+    if (nodes >= maxNodes && best < Infinity) {
+      exact = false;
+      return;
+    }
     nodes++;
     if (depth === n) {
       if (partial < best - 1e-9) {
@@ -184,7 +201,7 @@ export function branchAndBound(p: Problem): Solution {
     }
   };
   dfs(0, 0);
-  return { choice: bestChoice, cost: best, nodes };
+  return { choice: bestChoice, cost: best, nodes, exact };
 }
 
 /** Pencarian lengkap tanpa pemangkasan (hanya untuk tes pembanding). */
@@ -210,5 +227,5 @@ export function bruteForce(p: Problem): Solution {
     }
   };
   rec(0);
-  return { choice: bestChoice, cost: best, nodes };
+  return { choice: bestChoice, cost: best, nodes, exact: true };
 }

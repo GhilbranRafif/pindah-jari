@@ -56,6 +56,7 @@ const settle = (page: import('@playwright/test').Page) =>
   );
 
 test('sesi ketuk: tempo dan ketukan per chord dihitung dari ketukan, jadwal tersimpan', async ({ page }) => {
+  test.setTimeout(60_000); // ketukan semu berjalan waktu nyata, lalu lagu dimainkan
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await page.getByLabel('Pilih PDF').setInputFiles(FIXTURE);
@@ -106,6 +107,16 @@ test('sesi ketuk: tempo dan ketukan per chord dihitung dari ketukan, jadwal ters
   await expect(page.getByRole('dialog', { name: 'Sesi ketuk' })).toHaveCount(0);
   await expect(page.getByTestId('play-bpm')).toHaveText(/^(119,[5-9]|120(,[0-4])?)$/);
   await expect(page.getByTestId('tap-status')).toContainText('Jadwal dari ketukanmu');
+
+  // Tempo diubah saat main dengan jadwal ketuk: lagu tetap berjalan, tidak kembali ke awal.
+  await page.getByRole('button', { name: 'Main', exact: true }).last().click();
+  await expect(page.locator('.pchord.active')).toHaveText('C', { timeout: 8000 });
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByTestId('play-bpm')).toHaveText(/^(124,[5-9]|125(,[0-4])?)$/);
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('button', { name: 'Jeda' })).toBeVisible();
+  await expect(page.locator('.pchord.active')).not.toHaveText('F');
+  await page.getByRole('button', { name: 'Jeda' }).click();
 
   // Jadwal tersimpan per lagu.
   await page.reload();

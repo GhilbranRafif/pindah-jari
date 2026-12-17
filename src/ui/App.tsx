@@ -100,6 +100,12 @@ function Workspace({ stored, view, onOptions, onPlay, onView, onSourceCapo }: Wo
           </button>
         </header>
         <PlanControls options={options} suggestions={suggestions} onChange={onOptions} />
+        {!plan.exact && (
+          <p className="plan-note">
+            Lagu ini punya sangat banyak chord, jadi pencarian dihentikan lebih awal. Bentuk di bawah adalah
+            hasil terbaik yang ditemukan, belum tentu yang paling ringan.
+          </p>
+        )}
         <ShapeStrip
           plan={plan}
           order={order}
@@ -130,6 +136,8 @@ export function App() {
   const [current, setCurrent] = useState<StoredSong | null>(null);
   const [view, setView] = useState<View>('lagu');
   const [switcher, setSwitcher] = useState(false);
+  /** Penyimpanan ke IndexedDB gagal (kuota penuh, diblokir browser): lagu bisa hilang saat dimuat ulang. */
+  const [saveFailed, setSaveFailed] = useState(false);
 
   useEffect(() => {
     const on = () => setHash(location.hash);
@@ -162,7 +170,10 @@ export function App() {
   const update = useCallback((s: StoredSong) => {
     setCurrent(s);
     setLibrary((lib) => [songMeta(s), ...(lib ?? []).filter((x) => x.id !== s.id)]);
-    void saveSong(s);
+    saveSong(s).then(
+      () => setSaveFailed(false),
+      () => setSaveFailed(true),
+    );
   }, []);
 
   const onImported = (song: Song, source: SongSource, fileName?: string) => {
@@ -239,6 +250,11 @@ export function App() {
           </>
         )}
       </header>
+      {saveFailed && (
+        <div className="receive-status gagal" role="alert">
+          <span>Lagu belum tersimpan di laptop ini. Penyimpanan browser penuh atau diblokir; perubahan akan hilang saat halaman dimuat ulang.</span>
+        </div>
+      )}
       {receive && (
         <div className={`receive-status ${receive.kind}`} role={receive.kind === 'gagal' ? 'alert' : 'status'}>
           <span>{receive.text}</span>

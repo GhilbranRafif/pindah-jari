@@ -4,8 +4,8 @@ import { parseChord } from '../../src/core/music/chordName';
 import { formatFrets, parseFrets } from '../../src/core/music/pitch';
 import { diffShapes, handPosition, shapeCost, transitionCost } from '../../src/core/optimizer/cost';
 import { explain } from '../../src/core/optimizer/explain';
-import { planSong, suggestCapos, type PlanOptions } from '../../src/core/optimizer/plan';
-import { branchAndBound, bruteForce, profileSequence, rankCandidates } from '../../src/core/optimizer/search';
+import { DEFAULT_OPTIONS, planSong, suggestCapos, type PlanOptions } from '../../src/core/optimizer/plan';
+import { branchAndBound, bruteForce, MAX_NODES, profileSequence, rankCandidates } from '../../src/core/optimizer/search';
 import { EFISIEN, weightsFor, type PresetId } from '../../src/core/optimizer/weights';
 import { lookupChord } from '../../src/core/voicing/dictionary';
 import type { Voicing } from '../../src/core/voicing/types';
@@ -107,6 +107,21 @@ describe('pencarian', () => {
     expect(a.choice.map((c, i) => base[i]![c]!.id)).toEqual(b.choice.map((c, i) => shuffled[i]![c]!.id));
   });
 
+  it('lagu biasa dicari tuntas; lagu dengan sangat banyak chord berhenti di batas simpul', () => {
+    expect(planSong(LAGU_CONTOH).exact).toBe(true);
+    const pool = ['C', 'G', 'Am', 'F', 'Em', 'Dm', 'E', 'A', 'D', 'Bm', 'B7', 'E7', 'A7', 'D7', 'G7', 'C7', 'Fmaj7',
+      'Cmaj7', 'Am7', 'Em7', 'Dm7', 'Bb', 'Eb', 'Ab', 'F#m', 'C#m', 'G#m', 'Bm7', 'Gm', 'Cm'];
+    const seq: string[] = [];
+    for (let r = 0; r < 6; r++) for (let i = 0; i < pool.length; i++) seq.push(pool[(i * 7 + r * 3) % pool.length]!);
+    const started = performance.now();
+    const plan = planSong(seq);
+    expect(performance.now() - started).toBeLessThan(1500);
+    expect(plan.exact).toBe(false);
+    expect(plan.nodes).toBeLessThanOrEqual(MAX_NODES);
+    expect(plan.shapes.size).toBe(pool.length);
+    expect(planSong(seq).shapes).toEqual(plan.shapes); // tetap deterministik
+  });
+
   it('frekuensi perpindahan dihitung dari urutan lagu', () => {
     const p = profileSequence(['C', 'G', 'C', 'C', 'G']);
     expect(p.chords).toEqual(['C', 'G']);
@@ -148,6 +163,17 @@ describe('saran capo', () => {
       }
     }
     for (let i = 1; i < s.length; i++) expect(s[i - 1]!.plan.total).toBeLessThanOrEqual(s[i]!.plan.total);
+  });
+
+  it('capo yang menghilangkan bentuk chord mana pun tidak disarankan', () => {
+    // Capo 1: Bb13 kehilangan bentuk, Ab13 justru mendapat bentuk (jumlah tak terverifikasi sama).
+    const seq = ['C', 'Bb13', 'Ab13', 'G', 'C', 'Bb13', 'Ab13', 'G'];
+    expect(planSong(seq, { ...DEFAULT_OPTIONS, capo: 1 }).unverified).toEqual(['Bb13']);
+    const base = new Set(planSong(seq).unverified);
+    for (const x of suggestCapos(seq, DEFAULT_OPTIONS, 8)) {
+      for (const c of x.plan.unverified) expect(base.has(c), `${c} hilang di capo ${x.capo}`).toBe(true);
+    }
+    expect(suggestCapos(seq, DEFAULT_OPTIONS, 8).map((x) => x.capo)).not.toContain(1);
   });
 });
 

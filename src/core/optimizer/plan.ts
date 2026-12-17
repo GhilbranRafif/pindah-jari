@@ -40,6 +40,8 @@ export interface SongPlan {
   /** Biaya total (termasuk penalti capo). */
   total: number;
   nodes: number;
+  /** false = lagu terlalu banyak chord; hasil terbaik dalam batas pencarian. */
+  exact: boolean;
 }
 
 /** Profil lagu hanya dengan chord yang punya bentuk; chord lain dicatat. */
@@ -70,6 +72,7 @@ export function planSong(sequence: readonly string[], options: PlanOptions = DEF
     transitions: describeTransitions(profile, shapes, w.transition),
     total: sol.cost + (options.capo > 0 ? w.capoUse : 0),
     nodes: sol.nodes,
+    exact: sol.exact,
   };
 }
 
@@ -114,10 +117,13 @@ export function suggestCapos(
   limit = 3,
 ): CapoSuggestion[] {
   const base = planSong(sequence, { ...options, capo: 0 });
+  const baseUnverified = new Set(base.unverified);
   const all: CapoSuggestion[] = [];
   for (const capo of CAPO_RANGE) {
     const plan = capo === 0 ? base : planSong(sequence, { ...options, capo });
-    if (plan.unverified.length > base.unverified.length) continue;
+    // Dibandingkan per chord: capo yang menghilangkan bentuk chord mana pun dilewati,
+    // walau capo itu memberi bentuk pada chord lain.
+    if (plan.unverified.some((c) => !baseUnverified.has(c))) continue;
     const saving = base.total - plan.total;
     all.push({ capo, plan, saving, savingPct: base.total > 0 ? (100 * saving) / base.total : 0 });
   }

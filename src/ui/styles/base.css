@@ -613,6 +613,7 @@ kbd {
 }
 .receive-status.menunggu span { color: var(--flame); }
 .receive-status.gagal span { color: var(--warn); }
+.plan-note { margin: 0 0 12px; font-size: 14px; color: var(--warn); }
 
 /* capo lembar asli */
 .source-capo { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--bone-dim); align-self: center; }

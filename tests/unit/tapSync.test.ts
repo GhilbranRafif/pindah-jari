@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Song, SongLine } from '../../src/core/parser';
+import { normalizePlay } from '../../src/core/play/timeline';
 import {
   chordBeats, fitTempo, normalizeTapSync, quantizeTaps, tapTargets,
 } from '../../src/core/play/tapSync';
@@ -165,5 +166,12 @@ describe('normalizeTapSync', () => {
     expect(normalizeTapSync({ taps: [0, 2, 1], bpm: 80 })).toBeUndefined();
     expect(normalizeTapSync({ taps: [1, 2], bpm: 80 })).toBeUndefined();
     expect(normalizeTapSync({ taps: [0, 2], bpm: Number.NaN })).toBeUndefined();
+  });
+
+  it('data valid dikembalikan sebagai objek yang sama (jadwal Mode Main tidak dianggap berubah saat tempo diubah)', () => {
+    const sync = { taps: [0, 1.5, 3], bpm: 80, beatsPerBar: 4 };
+    expect(normalizeTapSync(sync)).toBe(sync);
+    const play = normalizePlay({ bpm: 90, sync });
+    expect(normalizePlay({ ...play, bpm: 95 }).sync).toBe(play.sync);
   });
 });
