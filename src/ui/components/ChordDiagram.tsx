@@ -15,7 +15,8 @@ const ROWS = 5;
 const DIM = {
   lg: { cell: 34, row: 40, pad: 34, top: 34 },
   md: { cell: 26, row: 30, pad: 28, top: 28 },
-  sm: { cell: 11, row: 13, pad: 10, top: 14 },
+  // pad kiri cukup untuk nomor fret: bentuk di posisi tinggi tidak boleh terbaca sebagai posisi open
+  sm: { cell: 11, row: 13, pad: 16, top: 14 },
 };
 const INLAYS = [3, 5, 7, 9, 15];
 
@@ -96,8 +97,14 @@ export function ChordDiagram({ shape, from, size = 'lg', label }: Props) {
           y2={d.top + d.row * ROWS}
         />
       ))}
-      {base > 1 && showNumbers && (
-        <text className="fretno" x={d.pad - 10} y={yMid(base) + 4} textAnchor="end">
+      {/* Nomor fret selalu tampil (juga di diagram kecil): tanpa ini barre fret 6 terlihat seperti fret 1. */}
+      {base > 1 && (
+        <text
+          className="fretno"
+          x={d.pad - (size === 'sm' ? 4 : 10)}
+          y={yMid(base) + (size === 'sm' ? 3 : 4)}
+          textAnchor="end"
+        >
           {base}
         </text>
       )}

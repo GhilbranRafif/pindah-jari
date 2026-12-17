@@ -71,6 +71,18 @@ describe('biaya perpindahan', () => {
     expect(t).toMatch(/tangan naik 2 fret/);
   });
 
+  it('jari di fret sama: teks membedakan barre tetap, jadi barre, dan lepas barre', () => {
+    // C x32010 (telunjuk senar 2) <-> F xx3211 (telunjuk barre senar 1–2): C tidak punya barre.
+    const c = shape('C', 'x32010');
+    const f = shape('F', 'xx3211');
+    expect(explain(diffShapes(c, f))).toMatch(/^Telunjuk tetap di fret 1, rebahkan jadi barre fret 1 \(senar 1–2\)/);
+    expect(explain(diffShapes(f, c))).toMatch(/^Telunjuk lepas barre, tetap di senar 2 fret 1/);
+    expect(explain(diffShapes(c, f))).not.toMatch(/tetap barre/);
+    // Barre ke barre dengan cakupan berbeda: C#m x46654 (senar 1–5) -> G#m xx6444 (senar 1–3).
+    const t = explain(diffShapes(shape('C#m', 'x46654'), shape('G#m', 'xx6444')));
+    expect(t).toMatch(/telunjuk tetap barre di fret 4, kini senar 1–3/i);
+  });
+
   it('biaya bentuk: barre penuh lebih mahal di preset Mudah', () => {
     const f = shape('F', '133211');
     expect(shapeCost(f, weightsFor('mudah').shape)).toBeGreaterThan(shapeCost(f, weightsFor('efisien').shape));

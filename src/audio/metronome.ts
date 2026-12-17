@@ -39,8 +39,10 @@ export class Metronome {
 
   async start(): Promise<void> {
     if (this.running) return;
-    this.ctx ??= new AudioContext();
-    if (this.ctx.state === 'suspended') await this.ctx.resume();
+    const ctx = (this.ctx ??= new AudioContext());
+    if (ctx.state === 'suspended') await ctx.resume();
+    // Dihentikan/ditutup selama menunggu resume: jangan memasang timer yatim.
+    if (this.ctx !== ctx || this.running) return;
     this.nextBeat = 0;
     this.nextTime = this.ctx.currentTime + 0.1;
     this.timer = window.setInterval(() => this.schedule(), TICK_MS);

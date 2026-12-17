@@ -18,12 +18,13 @@ export function fingerName(f: Finger): string {
   return FINGER_NAMES[String(f)]!;
 }
 
+/** "senar 1–3" untuk barre (nomor senar pengguna, kecil ke besar). */
+function span(p: FingerPlace): string {
+  return `senar ${stringNumber(p.strings[p.strings.length - 1]!)}–${stringNumber(p.strings[0]!)}`;
+}
+
 function where(p: FingerPlace): string {
-  if (p.strings.length > 1) {
-    const hi = stringNumber(p.strings[0]!);
-    const lo = stringNumber(p.strings[p.strings.length - 1]!);
-    return `barre fret ${p.fret} (senar ${lo}–${hi})`;
-  }
+  if (p.strings.length > 1) return `barre fret ${p.fret} (${span(p)})`;
   return `senar ${stringNumber(p.strings[0]!)} fret ${p.fret}`;
 }
 
@@ -32,8 +33,14 @@ function phrase(m: FingerMove): string {
   switch (m.kind) {
     case 'anchor':
       return `${f} tetap di ${where(m.from!)}`;
-    case 'barreAdjust':
-      return `${f} tetap barre di fret ${m.to!.fret}, cakupan senar berubah`;
+    case 'barreAdjust': {
+      // Fret sama, senar bertumpang: jari tidak diangkat, hanya cakupannya berubah.
+      const fromBarre = m.from!.strings.length > 1;
+      const toBarre = m.to!.strings.length > 1;
+      if (fromBarre && toBarre) return `${f} tetap barre di fret ${m.to!.fret}, kini ${span(m.to!)}`;
+      if (toBarre) return `${f} tetap di fret ${m.to!.fret}, rebahkan jadi ${where(m.to!)}`;
+      return `${f} lepas barre, tetap di ${where(m.to!)}`;
+    }
     case 'slide': {
       const d = m.to!.fret - m.from!.fret;
       return `${f} geser ${Math.abs(d)} fret ${d > 0 ? 'naik' : 'turun'} di senar ${stringNumber(m.to!.strings[0]!)}`;

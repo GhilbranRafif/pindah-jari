@@ -49,6 +49,13 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
   const metro = useRef<Metronome | null>(null);
   const offset = useRef(0);
   const last = useRef<{ beat: number; at: number; bpm: number } | null>(null);
+  /**
+   * Ketukan tujuan selama hitungan masuk. Tampilan (baris aktif, gulir, chord) sudah
+   * berada di tujuan sejak hitungan mulai, bukan di birama sebelumnya; tanpa ini
+   * panah kanan berulang saat main selalu kembali ke baris yang sama.
+   */
+  const countTarget = useRef<number | null>(null);
+  const shownBeat = (b: number) => (countTarget.current === null ? b : Math.max(b, countTarget.current));
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const lineEls = useRef<(HTMLDivElement | null)[]>([]);
@@ -59,7 +66,10 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
     () => new Map(tl.chords.map((c) => [c.index, c])),
     [tl],
   );
-  const pos = positionAt(tl, beat);
+  const shown = shownBeat(beat);
+  const rawPos = positionAt(tl, shown);
+  // Hitung mundur ke chord berikutnya tetap termasuk sisa hitungan masuk.
+  const pos = { ...rawPos, beatsToNext: rawPos.beatsToNext + (shown - beat) };
   // Kolom terlebar di lagu: ukuran huruf diperkecil agar baris tidak terpotong.
   const maxCh = useMemo(
     () =>
@@ -76,6 +86,7 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
     void metro.current?.close();
     metro.current = null;
     last.current = null;
+    countTarget.current = null;
   }, []);
 
   const start = useCallback(
@@ -84,6 +95,7 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
       const s = settingsRef.current;
       const countBeats = s.countIn ? s.beatsPerBar : 0;
       offset.current = fromBeat - countBeats;
+      countTarget.current = countBeats > 0 ? fromBeat : null;
       setBeat(fromBeat - countBeats);
       setStatus(countBeats > 0 ? 'masuk' : 'main');
       setCountIn(countBeats);
@@ -100,6 +112,7 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
             setStatus('selesai');
             return;
           }
+          if (sb >= fromBeat) countTarget.current = null;
           setBeat(sb);
           if (sb < fromBeat) {
             setStatus('masuk');
@@ -214,7 +227,7 @@ export function PlayView({ song, plan, settings, onSettings }: Props) {
       const sc = scrollerRef.current;
       if (!l || !sc) return;
       const frac = Math.min(1, (performance.now() - l.at) / (60000 / l.bpm));
-      const p = positionAt(tl, offset.current + l.beat + frac);
+      const p = positionAt(tl, shownBeat(offset.current + l.beat + frac));
       const idx = Math.max(0, p.line);
       const el = lineEls.current[idx];
       if (!el) return;

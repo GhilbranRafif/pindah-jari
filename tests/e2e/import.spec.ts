@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const FIXTURE = 'tests/fixtures/lagu-contoh.pdf';
@@ -21,6 +21,32 @@ test('layar kosong mengajak impor', async ({ page }) => {
 
 test.describe('dengan fixture Pelan Saja', () => {
   test.skip(!existsSync(FIXTURE), 'fixture PDF tidak ada');
+
+  test('PDF diseret ke lagu yang sedang terbuka ikut diimpor, aplikasi tidak ditinggalkan', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'tempel teks' }).click();
+    const form = page.getByRole('dialog', { name: 'Tempel teks lagu' });
+    await form.getByLabel('Judul').fill('Lagu pertama');
+    await form.getByLabel('Teks').fill('G   C\nsatu dua\n');
+    await form.getByRole('button', { name: 'Simpan lagu' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Lagu pertama' })).toBeVisible();
+
+    const bytes = readFileSync(FIXTURE).toString('base64');
+    const prevented = await page.evaluate(async (b64) => {
+      const data = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const dt = new DataTransfer();
+      dt.items.add(new File([data], 'lagu-contoh.pdf', { type: 'application/pdf' }));
+      const target = document.querySelector('.sheet')!;
+      const over = new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true });
+      target.dispatchEvent(over);
+      const drop = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true });
+      target.dispatchEvent(drop);
+      return over.defaultPrevented && drop.defaultPrevented;
+    }, bytes);
+    expect(prevented).toBe(true); // browser tidak membuka PDF-nya sendiri
+    await expect(page.getByRole('heading', { level: 1, name: 'Pelan Saja' })).toBeVisible();
+    await expect(page.locator('.library-btn .count')).toHaveText('2');
+  });
 
   test('impor PDF: judul, bagian, deretan bentuk, chord tepat di atas suku kata', async ({ page }) => {
     await importFixture(page);

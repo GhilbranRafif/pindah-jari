@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { parseChordText, type Song } from '../../core/parser';
 import type { SongSource } from '../../storage/db';
 import { UgDialog } from './UgDialog';
@@ -45,6 +45,28 @@ export function ImportArea({ onImported, variant }: Props) {
       setBusy(false);
     }
   }
+
+  // PDF yang diseret ke mana pun di jendela diimpor, bukan dibuka browser (yang membuat
+  // aplikasi tertinggal). Zona hero menangani drop-nya sendiri (defaultPrevented).
+  const onFileRef = useRef(onFile);
+  onFileRef.current = onFile;
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+    const over = (e: DragEvent) => {
+      if (hasFiles(e)) e.preventDefault();
+    };
+    const drop = (e: DragEvent) => {
+      if (e.defaultPrevented || !hasFiles(e)) return;
+      e.preventDefault();
+      void onFileRef.current(e.dataTransfer?.files[0]);
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('drop', drop);
+    };
+  }, []);
 
   const pasteDialog = (
     <dialog ref={dialog} className="paste-dialog" aria-label="Tempel teks lagu">

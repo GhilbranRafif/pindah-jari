@@ -39,6 +39,15 @@ test('mode Main: hitungan masuk, chord menyala, tempo tersimpan, mode panggung',
 
   await page.keyboard.press('Escape');
   await expect(page.locator('.play.stage')).toHaveCount(0);
+
+  // Panah kanan berulang saat main: tiap tekan maju satu baris (tidak tertahan di
+  // baris yang sama oleh hitungan masuk), dan baris tujuan langsung menyala.
+  const currentIndex = () =>
+    page.evaluate(() => [...document.querySelectorAll('.play-scroller .prow')].findIndex((e) => e.classList.contains('current')));
+  const startLine = await currentIndex();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.count-in')).toBeVisible();
+  expect(await currentIndex()).toBe(startLine + 3);
   await page.keyboard.press(' ');
   await expect(page.getByRole('button', { name: 'Main', exact: true }).last()).toBeVisible();
 

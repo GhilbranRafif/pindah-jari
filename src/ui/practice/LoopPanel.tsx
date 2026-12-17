@@ -49,7 +49,8 @@ export function LoopPanel({ section, label, plan, onFinish }: Props) {
   const running = beat !== null;
 
   const stop = (save: boolean) => {
-    metro.current?.stop();
+    // close() juga menutup AudioContext; tanpa ini setiap Mulai membuat konteks audio baru yang tak pernah dilepas.
+    void metro.current?.close();
     metro.current = null;
     if (save && started.current) {
       const seconds = (performance.now() - started.current) / 1000;
