@@ -1,14 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parseUltimateGuitarPdf, uniqueChords, type Song, type PdfJsLib } from '../../src/core/parser';
 import { extractPdfText } from '../../src/core/parser/pdfExtract';
 
 const FIXTURE = 'tests/fixtures/lagu-contoh.pdf';
-const hasFixture = existsSync(FIXTURE);
-if (!hasFixture) {
-  console.warn(`LEWATI tes PDF: ${FIXTURE} tidak ada (fixture tidak di-commit karena berisi lirik).`);
-}
 const lib = pdfjs as unknown as PdfJsLib;
 const load = () => new Uint8Array(readFileSync(FIXTURE));
 
@@ -30,7 +26,7 @@ export function renderSong(song: Song): string {
   return out.join('\n');
 }
 
-describe.skipIf(!hasFixture)('parser PDF: Pelan Saja', () => {
+describe('parser PDF: Pelan Saja', () => {
   let song: Song;
   beforeAll(async () => {
     song = await parseUltimateGuitarPdf(load(), lib);
@@ -95,15 +91,15 @@ describe.skipIf(!hasFixture)('parser PDF: Pelan Saja', () => {
   });
 });
 
-describe.skipIf(!hasFixture)('ekstraksi PDF: font dan warna', () => {
-  it('chord bertipe Consolas-Bold oranye, lirik Consolas abu-abu, bagian SegoeUI-Bold ungu', async () => {
+describe('ekstraksi PDF: font dan warna', () => {
+  it('chord tebal monospace oranye, lirik monospace abu-abu, bagian tebal ungu', async () => {
     const [page] = await extractPdfText(load(), lib);
     const items = page!.items;
     const f = items.find((i) => i.str === 'F')!;
-    expect(f).toMatchObject({ font: 'Consolas-Bold', bold: true, mono: true, color: '#ab6733' });
-    const lyric = items.find((i) => i.str.startsWith('Kita mulai'))!;
-    expect(lyric).toMatchObject({ font: 'Consolas', bold: false, mono: true, color: '#959390' });
+    expect(f).toMatchObject({ font: 'Courier-Bold', bold: true, mono: true, color: '#ab6733' });
+    const lyric = items.find((i) => i.str.startsWith('Kita'))!;
+    expect(lyric).toMatchObject({ font: 'Courier', bold: false, mono: true, color: '#959390' });
     const verse = items.find((i) => i.str === 'VERSE 1')!;
-    expect(verse).toMatchObject({ font: 'SegoeUI-Bold', bold: true, mono: false, color: '#7664a8' });
+    expect(verse).toMatchObject({ font: 'Helvetica-Bold', bold: true, mono: false, color: '#7664a8' });
   });
 });

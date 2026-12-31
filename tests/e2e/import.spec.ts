@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const FIXTURE = 'tests/fixtures/lagu-contoh.pdf';
@@ -20,8 +20,6 @@ test('layar kosong mengajak impor', async ({ page }) => {
 });
 
 test.describe('dengan fixture Pelan Saja', () => {
-  test.skip(!existsSync(FIXTURE), 'fixture PDF tidak ada');
-
   test('PDF yang sama diimpor dua kali tidak dobel di pustaka', async ({ page }) => {
     await importFixture(page);
     await page.getByLabel('Pilih PDF').setInputFiles(FIXTURE);
