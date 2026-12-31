@@ -4,6 +4,8 @@ Satu chord gitar punya banyak bentuk. Pindah Jari membaca chord dari sebuah lagu
 
 *Pindah Jari picks one guitar voicing per chord so that finger movement across a whole song is as small as possible, then builds practice drills from the hardest changes. Built with React 19 and TypeScript; runs offline, with no server.*
 
+**[Coba demonya](https://ghilbranrafif.github.io/pindah-jari/)** dari laptop, lalu klik "Coba lagu contoh". Tidak perlu mendaftar.
+
 ![Lembar lagu dengan bentuk chord pilihan di samping](docs/img/lagu.png)
 
 ## Yang bisa dilakukan
@@ -37,7 +39,7 @@ npm ci
 npm run app
 ```
 
-Aplikasi terbuka di http://localhost:4173. Untuk mencobanya, impor [`tests/fixtures/lagu-contoh.pdf`](tests/fixtures/lagu-contoh.pdf). Dari Chrome atau Edge, aplikasi ini juga bisa dipasang dan dibuka tanpa internet.
+Aplikasi terbuka di http://localhost:4173. Klik "Coba lagu contoh" kalau belum punya lembar chord. Dari Chrome atau Edge, aplikasi ini juga bisa dipasang dan dibuka tanpa internet.
 
 ## Tes
 

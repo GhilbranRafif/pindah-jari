@@ -5,4 +5,3 @@ playwright-report/
 test-results/
 # Fixture PDF berisi lirik berhak cipta: jangan di-commit
 tests/fixtures/*.pdf
-!tests/fixtures/lagu-contoh.pdf

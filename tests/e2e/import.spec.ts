@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
-const FIXTURE = 'tests/fixtures/lagu-contoh.pdf';
+const FIXTURE = 'public/lagu-contoh.pdf';
 const SHOTS = 'test-output/screens';
 
 async function importFixture(page: Page) {
@@ -17,6 +17,13 @@ test('layar kosong mengajak impor', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Bawa lagu favoritmu' })).toBeVisible();
   await page.waitForTimeout(1200); // animasi masuk selesai
   await page.screenshot({ path: `${SHOTS}/tahap4-kosong.png` });
+});
+
+test('lagu contoh bisa dibuka dari layar kosong', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Coba lagu contoh' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Pelan Saja' })).toBeVisible();
+  await expect(page.locator('.strip-item .chordname')).toHaveCount(8);
 });
 
 test.describe('dengan fixture Pelan Saja', () => {

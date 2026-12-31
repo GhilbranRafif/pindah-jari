@@ -1,9 +1,9 @@
 /**
- * Membuat tests/fixtures/lagu-contoh.pdf: lagu karangan sendiri dengan susunan
+ * Membuat public/lagu-contoh.pdf: lagu karangan sendiri dengan susunan
  * lembar chord Ultimate Guitar (dua kolom, chord tebal monospace oranye di atas lirik).
  * Memakai font standar PDF, jadi tidak ada font atau lirik orang lain di dalamnya.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 
 const TITLE = 'Pelan Saja';
 const ARTIST = 'Rombongan Senja';
@@ -123,5 +123,4 @@ const xref = pdf.length;
 pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
 pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
 
-mkdirSync('tests/fixtures', { recursive: true });
-writeFileSync('tests/fixtures/lagu-contoh.pdf', pdf, 'latin1');
+writeFileSync('public/lagu-contoh.pdf', pdf, 'latin1');

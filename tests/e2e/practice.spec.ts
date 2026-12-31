@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const FIXTURE = 'tests/fixtures/lagu-contoh.pdf';
+const FIXTURE = 'public/lagu-contoh.pdf';
 const SHOTS = 'test-output/screens';
 
 async function openPractice(page: Page) {

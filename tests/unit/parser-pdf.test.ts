@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { parseUltimateGuitarPdf, uniqueChords, type Song, type PdfJsLib } from '../../src/core/parser';
 import { extractPdfText } from '../../src/core/parser/pdfExtract';
 
-const FIXTURE = 'tests/fixtures/lagu-contoh.pdf';
+const FIXTURE = 'public/lagu-contoh.pdf';
 const lib = pdfjs as unknown as PdfJsLib;
 const load = () => new Uint8Array(readFileSync(FIXTURE));
 

@@ -9,9 +9,11 @@
 export const READY_MESSAGE = 'pindah-jari:siap';
 export const RECEIVE_HASH = '#terima';
 
-export function bookmarkletCode(appOrigin: string): string {
+/** `appUrl`: alamat lengkap aplikasi, termasuk subfoldernya, mis. https://contoh.github.io/pindah-jari/ */
+export function bookmarkletCode(appUrl: string): string {
+  const { origin, href } = new URL(RECEIVE_HASH, appUrl);
   const src = `(() => {
-  const APP = ${JSON.stringify(appOrigin)};
+  const APP = ${JSON.stringify(origin)};
   if (!/(^|\\.)ultimate-guitar\\.com$/.test(location.hostname)) {
     alert('Buka halaman lagu di Ultimate Guitar dulu, lalu klik bookmark ini.');
     return;
@@ -38,7 +40,7 @@ export function bookmarkletCode(appOrigin: string): string {
     content: content, capo: (d.tab_view.meta && d.tab_view.meta.capo) || 0,
     url: t.tab_url || location.href,
   };
-  const w = window.open(APP + '/${RECEIVE_HASH}', '_blank');
+  const w = window.open(${JSON.stringify(href)}, '_blank');
   if (!w) {
     alert('Jendela Pindah Jari diblokir. Izinkan pop-up untuk situs ini, lalu klik lagi.');
     return;

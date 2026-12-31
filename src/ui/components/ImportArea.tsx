@@ -50,6 +50,18 @@ export function ImportArea({ onImported, variant }: Props) {
     }
   }
 
+  /** Lagu karangan sendiri (scripts/make-fixture.mjs), untuk mencoba aplikasi tanpa punya lembar chord. */
+  async function openSample() {
+    const name = 'lagu-contoh.pdf';
+    try {
+      const res = await fetch(import.meta.env.BASE_URL + name);
+      if (!res.ok) throw new Error(`status ${res.status}`);
+      await onFile(new File([await res.blob()], name, { type: 'application/pdf' }));
+    } catch {
+      setError('Lagu contoh tidak bisa dimuat. Periksa koneksi internet, lalu coba lagi.');
+    }
+  }
+
   // PDF yang diseret ke mana pun di jendela diimpor, bukan dibuka browser (yang membuat
   // aplikasi tertinggal). Zona hero menangani drop-nya sendiri (defaultPrevented).
   const onFileRef = useRef(onFile);
@@ -204,6 +216,11 @@ export function ImportArea({ onImported, variant }: Props) {
           tempel teks
         </button>
         , atau seret PDF ke sini.
+        <br />
+        Belum punya?{' '}
+        <button className="link-btn" disabled={busy} onClick={() => void openSample()}>
+          Coba lagu contoh
+        </button>
       </p>
       <ol className="hero-steps">
         <li>

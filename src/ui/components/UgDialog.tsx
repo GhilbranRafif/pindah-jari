@@ -8,7 +8,7 @@ export function UgDialog({ dialog }: { dialog: RefObject<HTMLDialogElement | nul
 
   // React menolak href javascript:, jadi dipasang langsung di DOM.
   useEffect(() => {
-    link.current?.setAttribute('href', bookmarkletCode(location.origin));
+    link.current?.setAttribute('href', bookmarkletCode(new URL(import.meta.env.BASE_URL, location.origin).href));
   }, []);
 
   return (

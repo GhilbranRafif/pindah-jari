@@ -38,4 +38,4 @@ Tidak ada server. Lagu, pilihan bentuk, dan riwayat latihan disimpan di IndexedD
 
 ## Lagu contoh
 
-`tests/fixtures/lagu-contoh.pdf` dibuat oleh `npm run fixture`. Liriknya ditulis khusus untuk proyek ini, supaya tes impor bisa berjalan di mana saja tanpa membawa lirik berhak cipta.
+`public/lagu-contoh.pdf` dibuat oleh `npm run fixture`. Liriknya ditulis khusus untuk proyek ini, supaya tes impor bisa berjalan di mana saja tanpa membawa lirik berhak cipta.

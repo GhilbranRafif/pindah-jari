@@ -3,7 +3,11 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// Bawaan '/' untuk dijalankan di laptop. Di GitHub Pages aplikasi ada di subfolder, mis. /pindah-jari/.
+const base = process.env.BASE_PATH ?? '/';
+
 export default defineConfig({
+  base,
   plugins: [
     react(),
     // PWA: bisa di-install dari Chrome/Edge dan berjalan offline.
@@ -17,8 +21,8 @@ export default defineConfig({
         short_name: 'Pindah Jari',
         description: 'Belajar gitar: bentuk chord dengan perpindahan jari paling ringan, latihan, dan main bareng lirik.',
         lang: 'id',
-        start_url: '/',
-        scope: '/',
+        start_url: base,
+        scope: base,
         display: 'standalone',
         background_color: '#0d0907',
         theme_color: '#0d0907',
@@ -31,7 +35,7 @@ export default defineConfig({
       },
       workbox: {
         // worker pdf.js (~1,3 MB) ikut disimpan agar impor PDF jalan offline
-        globPatterns: ['**/*.{js,mjs,css,html,woff2,svg,png}'],
+        globPatterns: ['**/*.{js,mjs,css,html,woff2,svg,png,pdf}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
